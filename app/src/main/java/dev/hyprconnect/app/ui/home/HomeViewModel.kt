@@ -21,6 +21,8 @@ class HomeViewModel @Inject constructor(
     val pairedDevices: StateFlow<List<Device>> = deviceRepository.pairedDevices
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val isDiscovering: StateFlow<Boolean> = deviceRepository.isDiscovering
+
     fun startDiscovery() {
         deviceRepository.startDiscovery()
     }

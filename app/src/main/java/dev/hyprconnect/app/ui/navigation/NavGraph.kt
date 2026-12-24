@@ -17,11 +17,11 @@ import dev.hyprconnect.app.ui.remoteinput.RemoteInputScreen
 sealed class Screen(val route: String) {
     object Home : Screen("home")
     object Pairing : Screen("pairing/{deviceId}") {
-        fun createRoute(deviceId: String) = "pairing/$deviceId"
+        fun createRoute(deviceId: String) = "pairing/${Uri.encode(deviceId)}"
     }
     object Settings : Screen("settings")
     object DeviceDetail : Screen("device/{deviceId}") {
-        fun createRoute(deviceId: String) = "device/$deviceId"
+        fun createRoute(deviceId: String) = "device/${Uri.encode(deviceId)}"
     }
     object FileTransfer : Screen("file_transfer")
     object MediaControl : Screen("media_control")

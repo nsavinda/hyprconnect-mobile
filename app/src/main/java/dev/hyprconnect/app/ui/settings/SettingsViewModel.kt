@@ -2,6 +2,7 @@ package dev.hyprconnect.app.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.hyprconnect.app.domain.repository.DeviceRepository
 import dev.hyprconnect.app.domain.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -12,7 +13,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val deviceRepository: DeviceRepository
 ) : ViewModel() {
 
     val deviceName: StateFlow<String> = settingsRepository.deviceName
@@ -62,6 +64,7 @@ class SettingsViewModel @Inject constructor(
 
     fun clearAllData(onComplete: () -> Unit) {
         viewModelScope.launch {
+            deviceRepository.forgetAll()
             settingsRepository.clearAllData()
             onComplete()
         }

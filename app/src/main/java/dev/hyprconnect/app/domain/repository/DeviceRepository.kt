@@ -4,6 +4,7 @@ import dev.hyprconnect.app.domain.model.Device
 import dev.hyprconnect.app.domain.model.NowPlaying
 import dev.hyprconnect.app.domain.model.Workspace
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 interface DeviceRepository {
     val discoveredDevices: Flow<List<Device>>
@@ -11,13 +12,20 @@ interface DeviceRepository {
     
     fun startDiscovery()
     fun stopDiscovery()
+    /** True while looking for desktops on the network. */
+    val isDiscovering: StateFlow<Boolean>
     /**
-     * Initiates the pairing handshake. On success the daemon returns the
-     * pairing session's device_id and the SAS (Short Authentication String)
-     * that the user must visually verify against the desktop. Returns null
-     * on connection failure.
+     * Connects to [device] and runs the pairing key check. The returned
+     * session carries the code to compare with the desktop. Throws with a
+     * displayable message on failure. Replaces any earlier attempt.
      */
-    suspend fun pairDevice(device: Device): PairingSession?
+    suspend fun startPairing(device: Device): PairingSession
+    /** The user confirmed the codes match. */
+    suspend fun confirmPairing()
+    /** Waits for the attempt to end. An approved desktop is stored and connected. */
+    suspend fun awaitPairing(): PairingOutcome
+    /** Abandons the attempt in progress, if any. */
+    fun cancelPairing()
     /**
      * Drops local pairing for [deviceId]. When [notifyPeer] is true (the
      * default), best-effort notifies the desktop so it removes its trusted
@@ -28,7 +36,8 @@ interface DeviceRepository {
     suspend fun unpairDevice(deviceId: String, notifyPeer: Boolean = true)
     suspend fun connectToDevice(device: Device): Boolean
     fun disconnect()
-    suspend fun handlePairingCompleted(deviceId: String, deviceName: String, plugins: List<String>): Boolean
+    /** Unpairs every desktop. */
+    suspend fun forgetAll()
     suspend fun listWorkspaces(): List<Workspace>
     suspend fun switchWorkspace(id: Int): Boolean
     suspend fun getSystemVolume(): Float?
@@ -48,9 +57,21 @@ interface DeviceRepository {
     suspend fun inputKeyboardKey(key: String, modifiers: List<String> = emptyList()): Boolean
 }
 
-/** Session returned by [DeviceRepository.pairDevice]. */
+/** A pairing attempt waiting for the user to compare codes. */
 data class PairingSession(
-    val deviceId: String,
-    /** 6-digit SAS — both sides display this for visual comparison. */
-    val sas: String
+    /** 6-digit code, computed on this phone. */
+    val code: String
 )
+
+/** How a pairing attempt ended. */
+sealed interface PairingOutcome {
+    data class Approved(
+        val deviceId: String,
+        val deviceName: String,
+        val plugins: List<String>
+    ) : PairingOutcome
+    data object Rejected : PairingOutcome
+    data object Expired : PairingOutcome
+    data object Cancelled : PairingOutcome
+    data object ConnectionLost : PairingOutcome
+}

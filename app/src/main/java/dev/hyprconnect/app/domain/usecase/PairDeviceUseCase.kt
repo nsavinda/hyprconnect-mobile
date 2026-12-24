@@ -8,7 +8,5 @@ import javax.inject.Inject
 class PairDeviceUseCase @Inject constructor(
     private val deviceRepository: DeviceRepository
 ) {
-    suspend operator fun invoke(device: Device): PairingSession? {
-        return deviceRepository.pairDevice(device)
-    }
+    suspend operator fun invoke(device: Device): PairingSession = deviceRepository.startPairing(device)
 }

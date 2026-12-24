@@ -2,23 +2,33 @@ package dev.hyprconnect.app.data.repository
 
 import android.util.Log
 import dev.hyprconnect.app.data.local.CertificateStore
+import dev.hyprconnect.app.data.local.SettingsDataStore
 import dev.hyprconnect.app.data.remote.DeviceDiscovery
 import dev.hyprconnect.app.data.remote.HyprConnectClient
 import dev.hyprconnect.app.data.remote.JsonRpcRequest
+import dev.hyprconnect.app.data.remote.PairingClient
+import dev.hyprconnect.app.data.remote.PairingConnection
+import dev.hyprconnect.app.data.remote.PairingException
 import dev.hyprconnect.app.domain.model.Device
 import dev.hyprconnect.app.domain.model.DeviceStatus
-import dev.hyprconnect.app.domain.model.DeviceType
 import dev.hyprconnect.app.domain.model.NowPlaying
 import dev.hyprconnect.app.domain.model.Workspace
 import dev.hyprconnect.app.domain.repository.DeviceRepository
+import dev.hyprconnect.app.domain.repository.PairingOutcome
 import dev.hyprconnect.app.domain.repository.PairingSession
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -30,7 +40,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.put
-import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -38,237 +47,222 @@ import javax.inject.Singleton
 class DeviceRepositoryImpl @Inject constructor(
     private val discovery: DeviceDiscovery,
     private val client: HyprConnectClient,
-    private val certificateStore: CertificateStore
+    private val pairingClient: PairingClient,
+    private val certificateStore: CertificateStore,
+    private val settings: SettingsDataStore
 ) : DeviceRepository {
 
     private val TAG = "DeviceRepository"
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val connectMutex = Mutex()
 
-    private val _pairedDevices = MutableStateFlow<List<Device>>(emptyList())
-    override val pairedDevices: Flow<List<Device>> = _pairedDevices.asStateFlow()
+    private companion object {
+        const val RECONNECT_MIN_MS = 2_000L
+        const val RECONNECT_MAX_MS = 60_000L
+        const val DISCOVERY_MS = 30_000L
+        const val REFRESH_MS = 8_000L
+    }
+
+    /** Desktop being connected to right now, for its status. */
+    private val connectingId = MutableStateFlow<String?>(null)
+
+    private val storedDevices: Flow<List<Device>> = settings.pairedDevices.map { devices ->
+        // Without its certificate a desktop cannot be recognised (e.g. after
+        // restoring a backup, which leaves certificates out).
+        devices.filter { certificateStore.getTrustedCertificate(it.id) != null }
+    }
+
+    override val pairedDevices: Flow<List<Device>> =
+        combine(storedDevices, client.connectedDeviceId, connectingId) { devices, connected, connecting ->
+            devices.map {
+                it.copy(
+                    status = when (it.id) {
+                        connected -> DeviceStatus.Connected
+                        connecting -> DeviceStatus.Connecting
+                        else -> DeviceStatus.Disconnected
+                    }
+                )
+            }
+        }
 
     private val _discoveredDevices = MutableStateFlow<List<Device>>(emptyList())
     override val discoveredDevices: Flow<List<Device>> = _discoveredDevices.asStateFlow()
 
-    private var discoveryJob: kotlinx.coroutines.Job? = null
-    private var currentPairingDevice: Device? = null
+    private val _isDiscovering = MutableStateFlow(false)
+    override val isDiscovering: StateFlow<Boolean> = _isDiscovering.asStateFlow()
+
+    private var discoveryJob: Job? = null
     private var nextRequestId: Int = 1000
 
+    /** Off after the user disconnects by hand, until they connect again. */
+    @Volatile private var keepConnected = true
+    private val reconnectNow = Channel<Unit>(Channel.CONFLATED)
+
+    @Volatile private var pairing: Pair<Device, PairingConnection>? = null
+
     init {
-        client.isConnected
-            .onEach { isConnected ->
-                Log.d(TAG, "Client connection state changed: $isConnected")
-                updateAllDevicesStatus(if (isConnected) DeviceStatus.Connected else DeviceStatus.Disconnected)
-            }
-            .launchIn(scope)
+        scope.launch { reconnectLoop() }
+        client.isConnected.drop(1).filter { !it }.onEach { reconnectNow.trySend(Unit) }.launchIn(scope)
     }
 
-    private fun updateAllDevicesStatus(status: DeviceStatus) {
-        _pairedDevices.value = _pairedDevices.value.map { it.copy(status = status) }
+    private suspend fun reconnectLoop() {
+        var wait = RECONNECT_MIN_MS
+        while (true) {
+            if (keepConnected && !client.isConnected.value) {
+                val connected = storedDevices.first().any { connect(it) }
+                wait = if (connected) RECONNECT_MIN_MS else (wait * 2).coerceAtMost(RECONNECT_MAX_MS)
+            }
+            delay(RECONNECT_MIN_MS)
+            withTimeoutOrNull(wait) { reconnectNow.receive() }
+        }
     }
 
     override fun startDiscovery() {
         discoveryJob?.cancel()
         _discoveredDevices.value = emptyList()
         discoveryJob = scope.launch {
-            discovery.discoverDevices().collect { devices ->
-                _discoveredDevices.value = devices
+            _isDiscovering.value = true
+            try {
+                withTimeoutOrNull(DISCOVERY_MS) {
+                    discovery.discoverDevices().collect { _discoveredDevices.value = it }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Discovery failed", e)
+            } finally {
+                // A restarted scan has its own job and keeps the flag.
+                if (discoveryJob === coroutineContext[Job]) _isDiscovering.value = false
             }
         }
     }
 
     override fun stopDiscovery() {
         discoveryJob?.cancel()
-        discoveryJob = null
-        _discoveredDevices.value = emptyList()
     }
 
-    override suspend fun pairDevice(device: Device): PairingSession? {
-        currentPairingDevice = device
-        var pairingTarget = device
-
-        // If we're already connected to this host from a previous attempt,
-        // skip the TLS handshake — the daemon reuses the existing pending
-        // record (and its SAS) when the same device_name re-requests.
-        val alreadyConnected = client.isConnected.value &&
-            client.connectedHost == pairingTarget.host
-        if (!alreadyConnected) {
-            val resolvedHost = tryConnectAlternates(pairingTarget, trustAll = true)
-            if (resolvedHost == null) {
-                val refreshed = findRefreshedDeviceTarget(device)
-                if (refreshed == null) {
-                    Log.e(TAG, "Failed to connect for pairing")
-                    return null
-                }
-
-                Log.w(
-                    TAG,
-                    "Retrying pairing connection with refreshed endpoint ${refreshed.host}:${refreshed.port} (was ${pairingTarget.host}:${pairingTarget.port})"
-                )
-                pairingTarget = refreshed
-                currentPairingDevice = refreshed
-
-                val refreshedHost = tryConnectAlternates(pairingTarget, trustAll = true)
-                if (refreshedHost == null) {
-                    Log.e(TAG, "Failed to connect for pairing after refresh retry")
-                    return null
-                }
-                pairingTarget = pairingTarget.copy(host = refreshedHost)
-                currentPairingDevice = pairingTarget
-            } else if (resolvedHost != pairingTarget.host) {
-                pairingTarget = pairingTarget.copy(host = resolvedHost)
-                currentPairingDevice = pairingTarget
+    override suspend fun startPairing(device: Device): PairingSession {
+        cancelPairing()
+        val name = settings.deviceName.first().ifBlank { android.os.Build.MODEL }
+        var lastError: Exception? = null
+        for (host in buildCandidateList(device)) {
+            try {
+                val connection = pairingClient.start(host, device.port, name)
+                pairing = device.copy(host = host) to connection
+                return PairingSession(connection.code)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: PairingException) {
+                // The desktop answered; another address would say the same.
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Pairing connection to $host failed: ${e.message}")
+                lastError = e
             }
-        } else {
-            Log.d(TAG, "Already connected to ${pairingTarget.host}, reusing connection for pair.request")
         }
-
-        val selfCert = certificateStore.getSelfCertificate()
-        val encodedCert = Base64.getEncoder().encodeToString(selfCert.encoded)
-        val pairingDeviceName = android.os.Build.MODEL
-
-        val pairRequest = JsonRpcRequest(
-            method = "pair.request",
-            params = buildJsonObject {
-                put("cert", encodedCert)
-                put("device_name", pairingDeviceName)
-                put("device_type", "phone")
-            },
-            id = 1
-        )
-
-        val response = client.sendRequestAwait(pairRequest)
-        if (response == null) {
-            Log.e(TAG, "No response to pair.request")
-            return null
-        }
-        if (response.error != null) {
-            Log.e(TAG, "pair.request error: ${response.error.message}")
-            return null
-        }
-        val result = response.result as? JsonObject
-        if (result == null) {
-            Log.e(TAG, "pair.request returned no result object")
-            return null
-        }
-        val deviceId = result["device_id"]?.jsonPrimitive?.contentOrNull ?: pairingDeviceName
-        val sas = result["sas"]?.jsonPrimitive?.contentOrNull
-        if (sas.isNullOrBlank()) {
-            Log.e(TAG, "pair.request response missing SAS")
-            return null
-        }
-        Log.d(TAG, "Pairing request acknowledged. device_id=$deviceId sas=$sas")
-        return PairingSession(deviceId = deviceId, sas = sas)
+        Log.w(TAG, "No address of ${device.name} is reachable", lastError)
+        throw PairingException("Could not reach ${device.name}. Check that both are on the same network.")
     }
 
-    private suspend fun findRefreshedDeviceTarget(original: Device): Device? {
-        return try {
-            withTimeout(10000) {
+    override suspend fun confirmPairing() {
+        val (_, connection) = pairing ?: throw PairingException("This pairing is no longer active.")
+        connection.confirm()
+    }
+
+    override suspend fun awaitPairing(): PairingOutcome {
+        val (target, connection) = pairing ?: return PairingOutcome.Cancelled
+        val outcome = connection.outcome.await()
+        if (outcome is PairingOutcome.Approved) {
+            certificateStore.addTrustedCertificate(outcome.deviceId, connection.desktopCertificate)
+            val device = target.copy(
+                id = outcome.deviceId,
+                name = outcome.deviceName,
+                isPaired = true,
+                availablePlugins = outcome.plugins
+            )
+            settings.updatePairedDevices { list -> listOf(device) + list.filter { it.id != device.id } }
+            keepConnected = true
+            scope.launch {
+                client.disconnect()
+                connect(device)
+            }
+        }
+        connection.close()
+        if (pairing?.second === connection) pairing = null
+        return outcome
+    }
+
+    override fun cancelPairing() {
+        pairing?.second?.close()
+        pairing = null
+    }
+
+    override suspend fun unpairDevice(deviceId: String, notifyPeer: Boolean) {
+        val isCurrent = client.connectedDeviceId.value == deviceId
+        // Best-effort: tell the desktop to remove its trusted cert too, and
+        // wait for the answer so the message is out before disconnecting.
+        if (notifyPeer && isCurrent) {
+            sendAndAwait(JsonRpcRequest(method = "device.unpaired", id = nextRpcId()))
+        }
+        settings.updatePairedDevices { list -> list.filter { it.id != deviceId } }
+        certificateStore.removeTrustedCertificate(deviceId)
+        if (isCurrent) client.disconnect()
+    }
+
+    override suspend fun forgetAll() {
+        settings.pairedDevices.first().forEach { unpairDevice(it.id) }
+        certificateStore.clearTrustedCertificates()
+    }
+
+    override suspend fun connectToDevice(device: Device): Boolean {
+        keepConnected = true
+        return connect(device)
+    }
+
+    /**
+     * Tries the last known address and the advertised alternatives, then
+     * looks the desktop up again in case its address changed.
+     */
+    private suspend fun connect(device: Device): Boolean = connectMutex.withLock {
+        if (client.connectedDeviceId.value == device.id) return true
+        connectingId.value = device.id
+        try {
+            tryAddresses(device) || findRefreshedDeviceTarget(device)?.let { tryAddresses(it) } == true
+        } finally {
+            connectingId.value = null
+        }
+    }
+
+    private suspend fun tryAddresses(device: Device): Boolean {
+        for (host in buildCandidateList(device)) {
+            if (!client.connect(device.id, host, device.port)) continue
+            settings.updatePairedDevices { list ->
+                list.map {
+                    if (it.id == device.id) it.copy(host = host, port = device.port, addresses = device.addresses) else it
+                }
+            }
+            return true
+        }
+        return false
+    }
+
+    private suspend fun findRefreshedDeviceTarget(original: Device): Device? =
+        try {
+            withTimeoutOrNull(REFRESH_MS) {
                 discovery.discoverDevices()
-                    .mapNotNull { discovered ->
-                        discovered.firstOrNull { it.id == original.id && it.host != original.host }
+                    .mapNotNull { found ->
+                        found.firstOrNull {
+                            it.id == original.id && (it.host != original.host || it.port != original.port)
+                        }
                     }
                     .first()
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "Failed to refresh discovery for ${original.id}: ${e.message}")
             null
         }
-    }
-
-    override suspend fun handlePairingCompleted(deviceId: String, deviceName: String, plugins: List<String>): Boolean {
-        Log.d(TAG, "Pairing completed for $deviceId ($deviceName), plugins: $plugins")
-
-        val hostCert = client.getPeerCertificate()
-        if (hostCert == null) {
-            Log.e(TAG, "Cannot complete pairing: No peer certificate found")
-            return false
-        }
-
-        certificateStore.addTrustedCertificate(deviceId, hostCert)
-
-        val device = currentPairingDevice?.copy(
-            id = deviceId,
-            name = deviceName,
-            isPaired = true,
-            status = DeviceStatus.Connected,
-            availablePlugins = plugins
-        ) ?: Device(
-            id = deviceId,
-            name = deviceName,
-            host = "",
-            port = 0,
-            type = DeviceType.DESKTOP,
-            isPaired = true,
-            status = DeviceStatus.Connected,
-            availablePlugins = plugins
-        )
-
-        _pairedDevices.value = _pairedDevices.value.filter { it.id != deviceId } + device
-
-        scope.launch {
-            val target = currentPairingDevice ?: return@launch
-            client.disconnect()
-            tryConnectAlternates(target, trustAll = false)
-        }
-
-        return true
-    }
-
-    override suspend fun unpairDevice(deviceId: String, notifyPeer: Boolean) {
-        // Best-effort: tell the desktop to remove its trusted cert too.
-        // Done before disconnect so the notification has a chance to flush.
-        if (notifyPeer && currentPairingDevice?.id == deviceId) {
-            try {
-                client.sendRequest(
-                    JsonRpcRequest(
-                        method = "device.unpaired",
-                        params = buildJsonObject {
-                            put("device_id", deviceId)
-                            put("reason", "user_request")
-                        }
-                        // No id => JSON-RPC notification.
-                    )
-                )
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to notify desktop of unpair: ${e.message}")
-            }
-        }
-
-        _pairedDevices.value = _pairedDevices.value.filter { it.id != deviceId }
-        certificateStore.removeTrustedCertificate(deviceId)
-        if (currentPairingDevice?.id == deviceId) {
-            client.disconnect()
-            currentPairingDevice = null
-        }
-    }
-
-    override suspend fun connectToDevice(device: Device): Boolean {
-        currentPairingDevice = device
-        val resolvedHost = tryConnectAlternates(device, trustAll = false) ?: return false
-        if (resolvedHost != device.host) {
-            currentPairingDevice = device.copy(host = resolvedHost)
-        }
-        return true
-    }
-
-    /**
-     * Try the device's primary host first, then each address advertised in
-     * the mDNS TXT record, preferring those on the same /24 subnet as one of
-     * this phone's interfaces. Returns the first host that connects.
-     */
-    private suspend fun tryConnectAlternates(device: Device, trustAll: Boolean): String? {
-        val candidates = buildCandidateList(device)
-        for (host in candidates) {
-            if (client.connect(host, device.port, trustAll = trustAll)) {
-                if (host != device.host) {
-                    Log.w(TAG, "Primary host ${device.host} unreachable; connected via alternate $host")
-                }
-                return host
-            }
-        }
-        return null
-    }
 
     private fun buildCandidateList(device: Device): List<String> {
         val all = LinkedHashSet<String>()
@@ -303,6 +297,7 @@ class DeviceRepositoryImpl @Inject constructor(
     }
 
     override fun disconnect() {
+        keepConnected = false
         client.disconnect()
     }
 

@@ -5,27 +5,28 @@ import android.net.Uri
 import android.util.Log
 import dev.hyprconnect.app.data.local.CertificateStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Dispatcher
+import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okio.BufferedSink
 import java.io.IOException
+import java.io.OutputStream
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManagerFactory
-import javax.net.ssl.X509TrustManager
 
 /**
  * Uploads files over HTTPS using OkHttp with the daemon's pinned certificate.
  *
- * Uses the CertificateStore's BKS keystore (which already contains the daemon cert
- * from pairing) as the trust store, so no manual CA installation is needed.
+ * Trusts only the certificates stored by pairing, so no manual CA installation
+ * is needed.
  */
 @Singleton
 class QuicFileUploader @Inject constructor(
@@ -34,12 +35,10 @@ class QuicFileUploader @Inject constructor(
     private val TAG = "QuicFileUploader"
 
     private val client: OkHttpClient by lazy {
-        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
-        tmf.init(certificateStore.getKeyStore())
-        val trustManager = tmf.trustManagers.first() as X509TrustManager
-
+        // Looks the pins up per connection, so newly paired desktops work.
+        val trustManager = PinnedTrustManager(certificateStore::getTrustedCertificates)
         val sslContext = SSLContext.getInstance("TLSv1.3")
-        sslContext.init(null, tmf.trustManagers, SecureRandom())
+        sslContext.init(null, arrayOf(trustManager), SecureRandom())
 
         // Permit enough parallel uploads for our app-level gate (capped at 16).
         // OkHttp's defaults (maxRequestsPerHost=5) would otherwise serialize folder
@@ -52,7 +51,7 @@ class QuicFileUploader @Inject constructor(
         OkHttpClient.Builder()
             .dispatcher(dispatcher)
             .sslSocketFactory(sslContext.socketFactory, trustManager)
-            .hostnameVerifier { _, _ -> true } // daemon uses IP, not hostname
+            .hostnameVerifier { _, _ -> true } // the exact certificate is pinned
             .connectTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(5, TimeUnit.MINUTES)
             .readTimeout(30, TimeUnit.SECONDS)
@@ -132,6 +131,37 @@ class QuicFileUploader @Inject constructor(
         } catch (e: Exception) {
             Log.e(TAG, "HTTPS upload failed: ${e.message}", e)
             UploadResult(false, error = e.message ?: "Upload failed")
+        }
+    }
+
+    /**
+     * Downloads a file the desktop offered with `file.incoming` into [out].
+     * Throws if it could not be fetched completely.
+     */
+    suspend fun download(
+        host: String,
+        port: Int,
+        token: String,
+        size: Long,
+        out: OutputStream,
+        onProgress: (received: Long) -> Unit
+    ) = withContext(Dispatchers.IO) {
+        val url = HttpUrl.Builder().scheme("https").host(host).port(port)
+            .addPathSegment("download").addPathSegment(token).build()
+        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("The desktop no longer offers this file")
+            val input = response.body?.byteStream() ?: throw IOException("Empty reply")
+            val buffer = ByteArray(256 * 1024)
+            var received = 0L
+            while (true) {
+                ensureActive()
+                val read = input.read(buffer)
+                if (read < 0) break
+                out.write(buffer, 0, read)
+                received += read
+                onProgress(received)
+            }
+            if (received != size) throw IOException("The file arrived incomplete")
         }
     }
 
