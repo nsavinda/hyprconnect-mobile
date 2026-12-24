@@ -1,5 +1,7 @@
 package dev.hyprconnect.app.ui.device
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -19,6 +21,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -50,7 +53,42 @@ fun DeviceDetailScreen(
     val systemBrightness by viewModel.systemBrightness.collectAsState()
     val controlsError by viewModel.controlsError.collectAsState()
 
+    val connectError by viewModel.connectError.collectAsState()
+    val isGone by viewModel.isGone.collectAsState()
+    var confirmUnpair by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+
     LaunchedEffect(deviceId) { viewModel.loadDevice(deviceId) }
+    LaunchedEffect(isGone) { if (isGone) onNavigateBack() }
+
+    if (confirmUnpair) {
+        AlertDialog(
+            onDismissRequest = { confirmUnpair = false },
+            containerColor = HyprMantle,
+            title = { Text("Unpair ${device?.name.orEmpty()}?", color = HyprText) },
+            text = {
+                Text(
+                    "Both devices forget each other. To use them together again you have to compare a new code.",
+                    color = HyprSubtext1
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmUnpair = false
+                        viewModel.unpair()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = HyprPink)
+                ) { Text("Unpair") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmUnpair = false },
+                    colors = ButtonDefaults.textButtonColors(contentColor = HyprSubtext1)
+                ) { Text("Cancel") }
+            }
+        )
+    }
 
     LaunchedEffect(device?.status) {
         if (device?.status is DeviceStatus.Connected) {
@@ -173,7 +211,9 @@ fun DeviceDetailScreen(
                         if ("media" in plugins) add(Triple(Icons.Default.MusicNote, "Media") { onNavigateToMediaControl() })
                         if ("input" in plugins) add(Triple(Icons.Default.TouchApp, "Remote Input") { onNavigateToRemoteInput() })
                         if ("clipboard" in plugins) add(Triple(Icons.Default.ContentPaste, "Clipboard") { onNavigateToClipboard() })
-                        if ("notification" in plugins) add(Triple(Icons.Default.Notifications, "Notifications") { })
+                        if ("notification" in plugins) add(Triple(Icons.Default.Notifications, "Notifications") {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        })
                     }
 
                     actions.chunked(2).forEach { row ->
@@ -272,10 +312,19 @@ fun DeviceDetailScreen(
                 // Connect / Disconnect
                 item {
                     Spacer(Modifier.height(4.dp))
+                    if (connectError != null && !isConnected) {
+                        Text(
+                            connectError!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = HyprPink,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    }
                     Button(
                         onClick = {
                             if (isConnected) viewModel.disconnect() else viewModel.connect()
                         },
+                        enabled = dev.status !is DeviceStatus.Connecting,
                         modifier = Modifier.fillMaxWidth(),
                         shape    = RoundedCornerShape(12.dp),
                         colors   = if (isConnected) {
@@ -290,6 +339,13 @@ fun DeviceDetailScreen(
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.padding(vertical = 4.dp)
                         )
+                    }
+                    TextButton(
+                        onClick = { confirmUnpair = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.textButtonColors(contentColor = HyprPink)
+                    ) {
+                        Text("Unpair", fontFamily = FontFamily.Monospace)
                     }
                 }
             }

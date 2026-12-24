@@ -28,6 +28,9 @@ class CertificateStore @Inject constructor(
     private val keyStore: KeyStore
     private val ALIAS_SELF = "hyprconnect_mobile_identity"
 
+    /** Keeps desktop-chosen names from ever addressing this phone's own key. */
+    private val DESKTOP_PREFIX = "desktop:"
+
     init {
         // Ensure BouncyCastle is registered for BKS support
         if (Security.getProvider("BC") == null) {
@@ -50,6 +53,7 @@ class CertificateStore @Inject constructor(
                 Log.i(TAG, "Generating new self-signed identity certificate")
                 generateSelfSignedCertificate()
             }
+            dropUnverifiedEntries()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to load/init keystore: ${e.message}", e)
             keyStore.load(null, keyStorePassword)
@@ -122,29 +126,45 @@ class CertificateStore @Inject constructor(
         return keyStore.getKey(ALIAS_SELF, keyStorePassword) as PrivateKey
     }
 
-    fun addTrustedCertificate(alias: String, cert: X509Certificate) {
-        keyStore.setCertificateEntry(alias, cert)
+    /**
+     * Entries without the prefix come from the first pairing protocol, whose
+     * code did not protect against interception. Those desktops pair again.
+     */
+    private fun dropUnverifiedEntries() {
+        val old = keyStore.aliases().toList().filter { it != ALIAS_SELF && !it.startsWith(DESKTOP_PREFIX) }
+        if (old.isEmpty()) return
+        old.forEach(keyStore::deleteEntry)
         saveKeyStore()
     }
 
+    @Synchronized
+    fun addTrustedCertificate(deviceId: String, cert: X509Certificate) {
+        keyStore.setCertificateEntry(DESKTOP_PREFIX + deviceId, cert)
+        saveKeyStore()
+    }
+
+    @Synchronized
+    fun getTrustedCertificate(deviceId: String): X509Certificate? =
+        keyStore.getCertificate(DESKTOP_PREFIX + deviceId) as? X509Certificate
+
+    @Synchronized
+    fun getTrustedCertificates(): List<X509Certificate> =
+        keyStore.aliases().toList()
+            .filter { it.startsWith(DESKTOP_PREFIX) }
+            .mapNotNull { keyStore.getCertificate(it) as? X509Certificate }
+
+    @Synchronized
     fun clearTrustedCertificates() {
-        val aliasesToRemove = keyStore.aliases().toList().filter { it != ALIAS_SELF }
-        for (alias in aliasesToRemove) {
-            keyStore.deleteEntry(alias)
-        }
+        keyStore.aliases().toList().filter { it != ALIAS_SELF }.forEach(keyStore::deleteEntry)
         saveKeyStore()
-        Log.i(TAG, "Cleared ${aliasesToRemove.size} trusted certificates")
     }
 
-    fun removeTrustedCertificate(alias: String) {
-        if (alias == ALIAS_SELF) return
-        if (keyStore.containsAlias(alias)) {
-            keyStore.deleteEntry(alias)
-            saveKeyStore()
-            Log.i(TAG, "Removed trusted certificate for alias=$alias")
-        }
+    @Synchronized
+    fun removeTrustedCertificate(deviceId: String) {
+        if (!keyStore.containsAlias(DESKTOP_PREFIX + deviceId)) return
+        keyStore.deleteEntry(DESKTOP_PREFIX + deviceId)
+        saveKeyStore()
     }
 
-    fun getKeyStore(): KeyStore = keyStore
     fun getAlias(): String = ALIAS_SELF
 }

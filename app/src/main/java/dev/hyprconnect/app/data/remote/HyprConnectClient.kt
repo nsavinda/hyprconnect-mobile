@@ -12,16 +12,10 @@ import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
-import java.net.InetSocketAddress
-import java.net.Socket
-import java.security.Principal
-import java.security.PrivateKey
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
-import javax.net.ssl.*
+import javax.net.ssl.SSLSocket
 
 @Singleton
 class HyprConnectClient @Inject constructor(
@@ -45,6 +39,12 @@ class HyprConnectClient @Inject constructor(
     var connectedHost: String? = null
         private set
 
+    /** ID of the paired desktop at the other end, or null when offline. */
+    private val _connectedDeviceId = MutableStateFlow<String?>(null)
+    val connectedDeviceId: StateFlow<String?> = _connectedDeviceId.asStateFlow()
+
+    private val connectMutex = Mutex()
+
     private val _incomingRequests = MutableSharedFlow<JsonRpcRequest>(extraBufferCapacity = 64)
     val incomingRequests: SharedFlow<JsonRpcRequest> = _incomingRequests.asSharedFlow()
 
@@ -54,97 +54,42 @@ class HyprConnectClient @Inject constructor(
     // Registered before sending — completed when the matching response arrives.
     private val pendingRequests = ConcurrentHashMap<Int, CompletableDeferred<JsonRpcMessage>>()
 
-    suspend fun connect(host: String, port: Int, trustAll: Boolean = false, connectTimeoutMs: Int = 6000): Boolean = withContext(Dispatchers.IO) {
-        Log.d(TAG, "Connecting to $host:$port (trustAll=$trustAll)")
-        try {
-            val sslContext = SSLContext.getInstance("TLSv1.3")
-
-            val trustManagers = if (trustAll) {
-                Log.w(TAG, "Using InsecureSkipVerify (trustAll=true)")
-                arrayOf<TrustManager>(object : X509TrustManager {
-                    override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
-                    override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
-                    override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
-                })
-            } else {
-                val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).algorithm)
-                tmf.init(certificateStore.getKeyStore())
-                tmf.trustManagers
+    /**
+     * Connects to a paired desktop, accepting only the certificate stored for
+     * it. Everything sent through this client goes to a verified device.
+     */
+    suspend fun connect(
+        deviceId: String,
+        host: String,
+        port: Int,
+        connectTimeoutMs: Int = 6000
+    ): Boolean = connectMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val pin = certificateStore.getTrustedCertificate(deviceId) ?: return@withContext false
+            try {
+                val newSocket = TlsConnector(certificateStore).openPinned(host, port, pin, connectTimeoutMs)
+                disconnect()
+                val newReader = BufferedReader(InputStreamReader(newSocket.inputStream))
+                socket = newSocket
+                reader = newReader
+                writer = BufferedWriter(OutputStreamWriter(newSocket.outputStream))
+                connectedHost = host
+                _connectedDeviceId.value = deviceId
+                _isConnected.value = true
+                startListening(newSocket, newReader)
+                true
+            } catch (e: Exception) {
+                Log.w(TAG, "Connection to $host:$port failed: ${e.message}")
+                false
             }
-
-            val customKeyManager = object : X509ExtendedKeyManager() {
-                private val alias = certificateStore.getAlias()
-
-                override fun chooseClientAlias(keyType: Array<out String>?, issuers: Array<out Principal>?, socket: Socket?): String {
-                    Log.d(TAG, "chooseClientAlias: keyType=${keyType?.joinToString()}, issuers=${issuers?.size ?: 0}. Returning $alias")
-                    return alias
-                }
-
-                override fun chooseEngineClientAlias(keyType: Array<out String>?, issuers: Array<out Principal>?, engine: SSLEngine?): String {
-                    Log.d(TAG, "chooseEngineClientAlias. Returning $alias")
-                    return alias
-                }
-
-                override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?): Array<String> = arrayOf(alias)
-                override fun getCertificateChain(alias: String?): Array<X509Certificate> {
-                    val cert = certificateStore.getSelfCertificate()
-                    Log.d(TAG, "getCertificateChain for alias $alias. Subject: ${cert.subjectX500Principal}")
-                    return arrayOf(cert)
-                }
-
-                override fun getPrivateKey(alias: String?): PrivateKey {
-                    Log.d(TAG, "getPrivateKey for alias $alias")
-                    return certificateStore.getSelfPrivateKey()
-                }
-
-                override fun getServerAliases(keyType: String?, issuers: Array<out Principal>?): Array<String>? = null
-                override fun chooseServerAlias(keyType: String?, issuers: Array<out Principal>?, socket: Socket?): String? = null
-                override fun chooseEngineServerAlias(keyType: String?, issuers: Array<out Principal>?, engine: SSLEngine?): String? = null
-            }
-
-            sslContext.init(arrayOf(customKeyManager), trustManagers, SecureRandom())
-
-            val factory = sslContext.socketFactory
-            val rawSocket = factory.createSocket() as SSLSocket
-            rawSocket.connect(InetSocketAddress(host, port), connectTimeoutMs)
-            rawSocket.enabledProtocols = arrayOf("TLSv1.3")
-
-            Log.d(TAG, "Starting TLS 1.3 handshake...")
-            rawSocket.startHandshake()
-
-            val session = rawSocket.session
-            Log.d(TAG, "Handshake successful. Session valid: ${session.isValid}")
-
-            socket = rawSocket
-            reader = BufferedReader(InputStreamReader(rawSocket.inputStream))
-            writer = BufferedWriter(OutputStreamWriter(rawSocket.outputStream))
-
-            connectedHost = host
-            _isConnected.value = true
-            startListening()
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "Connection failed to $host:$port: ${e.message}", e)
-            _isConnected.value = false
-            false
         }
     }
 
-    fun getPeerCertificate(): X509Certificate? {
-        return try {
-            val certs = socket?.session?.peerCertificates
-            certs?.firstOrNull() as? X509Certificate
-        } catch (e: Exception) {
-            Log.e(TAG, "Error getting peer certificate: ${e.message}")
-            null
-        }
-    }
-
-    private fun startListening() {
+    private fun startListening(source: SSLSocket, input: BufferedReader) {
         scope.launch {
             try {
                 while (isActive) {
-                    val line = reader?.readLine() ?: break
+                    val line = input.readLine() ?: break
                     try {
                         val message = json.decodeFromString<JsonRpcMessage>(line)
                         // Complete any awaiting deferred first — before SharedFlow emission
@@ -163,13 +108,14 @@ class HyprConnectClient @Inject constructor(
                             _incomingRequests.emit(request)
                         }
                     } catch (e: Exception) {
-                        Log.e(TAG, "Failed to parse message: $line", e)
+                        Log.e(TAG, "Failed to parse message", e)
                     }
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Read error: ${e.message}")
+                Log.d(TAG, "Read ended: ${e.message}")
             } finally {
-                disconnect()
+                // A newer connection may have replaced this one already.
+                if (socket === source) disconnect()
             }
         }
     }
@@ -220,6 +166,7 @@ class HyprConnectClient @Inject constructor(
             true
         } catch (e: Exception) {
             Log.e(TAG, "Send request failed: ${e.message}")
+            disconnect()
             false
         }
     }
@@ -241,24 +188,21 @@ class HyprConnectClient @Inject constructor(
         }
     }
 
+    @Synchronized
     fun disconnect() {
         if (!_isConnected.value && socket == null) return
         Log.d(TAG, "Disconnecting client...")
         _isConnected.value = false
+        _connectedDeviceId.value = null
         connectedHost = null
         // Cancel all pending request deferreds so callers don't hang.
         pendingRequests.values.forEach { it.cancel() }
         pendingRequests.clear()
-        try {
-            socket?.close()
-            reader?.close()
-            writer?.close()
-        } catch (e: Exception) {
-            Log.e(TAG, "Disconnect error: ${e.message}")
-        } finally {
-            socket = null
-            reader = null
-            writer = null
-        }
+        val closing = socket
+        socket = null
+        reader = null
+        writer = null
+        // Closing TLS writes to the network, which the main thread may not do.
+        scope.launch { runCatching { closing?.close() } }
     }
 }

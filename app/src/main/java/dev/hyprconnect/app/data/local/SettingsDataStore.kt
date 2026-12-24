@@ -5,8 +5,12 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.hyprconnect.app.domain.model.Device
+import dev.hyprconnect.app.domain.model.DeviceStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,6 +29,7 @@ class SettingsDataStore @Inject constructor(
         val BATTERY_REPORTING = booleanPreferencesKey("battery_reporting")
         val QUIC_TRANSFER = booleanPreferencesKey("quic_transfer")
         val MAX_CONCURRENT_TRANSFERS = intPreferencesKey("max_concurrent_transfers")
+        val PAIRED_DEVICES = stringPreferencesKey("paired_devices")
     }
 
     val deviceName: Flow<String> = context.dataStore.data.map { it[DEVICE_NAME] ?: android.os.Build.MODEL }
@@ -37,6 +42,22 @@ class SettingsDataStore @Inject constructor(
     val maxConcurrentTransfers: Flow<Int> = context.dataStore.data.map {
         (it[MAX_CONCURRENT_TRANSFERS] ?: 4).coerceIn(1, 16)
     }
+
+    /** Paired desktops, without their connection status. */
+    val pairedDevices: Flow<List<Device>> = context.dataStore.data.map { decodeDevices(it[PAIRED_DEVICES]) }
+
+    suspend fun updatePairedDevices(transform: (List<Device>) -> List<Device>) {
+        context.dataStore.edit { prefs ->
+            val updated = transform(decodeDevices(prefs[PAIRED_DEVICES]))
+                .map { it.copy(status = DeviceStatus.Disconnected) }
+            prefs[PAIRED_DEVICES] = json.encodeToString(updated)
+        }
+    }
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private fun decodeDevices(stored: String?): List<Device> =
+        stored?.let { runCatching { json.decodeFromString<List<Device>>(it) }.getOrNull() }.orEmpty()
 
     suspend fun updateDeviceName(name: String) {
         context.dataStore.edit { it[DEVICE_NAME] = name }

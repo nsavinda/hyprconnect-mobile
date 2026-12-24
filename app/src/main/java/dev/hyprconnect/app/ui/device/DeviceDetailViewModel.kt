@@ -40,16 +40,31 @@ class DeviceDetailViewModel @Inject constructor(
         viewModelScope.launch {
             deviceRepository.pairedDevices.collect { devices ->
                 _device.value = devices.find { it.id == deviceId }
+                _isGone.value = _device.value == null
             }
         }
     }
 
+    private val _connectError = MutableStateFlow<String?>(null)
+    val connectError: StateFlow<String?> = _connectError.asStateFlow()
+
+    /** True once the device is no longer paired and the screen should close. */
+    private val _isGone = MutableStateFlow(false)
+    val isGone: StateFlow<Boolean> = _isGone.asStateFlow()
+
     fun connect() {
-        _device.value?.let {
-            viewModelScope.launch {
-                deviceRepository.connectToDevice(it)
+        val target = _device.value ?: return
+        viewModelScope.launch {
+            _connectError.value = null
+            if (!deviceRepository.connectToDevice(target)) {
+                _connectError.value = "Could not reach ${target.name}. Is HyprConnect running there, on the same network?"
             }
         }
+    }
+
+    fun unpair() {
+        val target = _device.value ?: return
+        viewModelScope.launch { deviceRepository.unpairDevice(target.id) }
     }
 
     fun disconnect() {

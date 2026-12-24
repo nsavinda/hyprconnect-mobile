@@ -27,6 +27,8 @@ import dev.hyprconnect.app.ui.theme.*
 @Composable
 fun DeviceCard(
     device: Device,
+    /** Replaces the connection status, e.g. for desktops not paired yet. */
+    statusText: String? = null,
     onClick: () -> Unit
 ) {
     val isConnected = device.status is DeviceStatus.Connected
@@ -110,7 +112,7 @@ fun DeviceCard(
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
-                        text = when (device.status) {
+                        text = statusText ?: when (device.status) {
                             is DeviceStatus.Connected    -> "Connected"
                             is DeviceStatus.Connecting   -> "Connecting..."
                             is DeviceStatus.Pairing      -> "Pairing..."

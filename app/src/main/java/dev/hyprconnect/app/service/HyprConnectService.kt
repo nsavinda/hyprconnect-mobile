@@ -13,6 +13,8 @@ import dev.hyprconnect.app.data.remote.JsonRpcRequest
 import dev.hyprconnect.app.domain.repository.DeviceRepository
 import dev.hyprconnect.app.domain.repository.SettingsRepository
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -26,6 +28,8 @@ class HyprConnectService : Service() {
     @Inject lateinit var deviceRepository: DeviceRepository
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var clipboardMonitor: ClipboardMonitor
+    @Inject lateinit var ringer: Ringer
+    @Inject lateinit var fileReceiver: FileReceiver
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val TAG = "HyprConnectService"
@@ -72,7 +76,8 @@ class HyprConnectService : Service() {
                 } catch (e: Exception) {
                     Log.e(TAG, "Battery update failed: ${e.message}")
                 }
-                delay(60000)
+                // Report again after a minute, or right after reconnecting.
+                withTimeoutOrNull(60_000) { client.connectedDeviceId.drop(1).filterNotNull().first() }
             }
         }
     }
@@ -123,17 +128,14 @@ class HyprConnectService : Service() {
                         Log.d(TAG, "Clipboard sync is disabled, ignoring request")
                     }
                 }
+                "device.ring" -> ringer.start()
+                "file.incoming" -> (params as? JsonObject)?.let { fileReceiver.receive(it) }
                 "device.unpaired" -> {
-                    val deviceId = (params as? JsonObject)
-                        ?.get("device_id")
-                        ?.jsonPrimitive
-                        ?.contentOrNull
-                    if (deviceId != null) {
-                        Log.i(TAG, "Desktop '$deviceId' unpaired this device — clearing local pairing")
-                        // notifyPeer=false: desktop has already removed its side; avoid loop.
-                        deviceRepository.unpairDevice(deviceId, notifyPeer = false)
-                    } else {
-                        Log.w(TAG, "device.unpaired without device_id; ignoring")
+                    // Whoever sent this can only speak for itself, so the
+                    // connection decides which desktop it is, not the message.
+                    client.connectedDeviceId.value?.let {
+                        Log.i(TAG, "Desktop '$it' unpaired this phone")
+                        deviceRepository.unpairDevice(it, notifyPeer = false)
                     }
                 }
                 else -> {
@@ -145,6 +147,7 @@ class HyprConnectService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.d(TAG, "Service onStartCommand")
+        if (intent?.action == ACTION_STOP_RINGING) ringer.stop()
         return START_STICKY
     }
 
@@ -154,6 +157,11 @@ class HyprConnectService : Service() {
         Log.d(TAG, "Service onDestroy")
         super.onDestroy()
         clipboardMonitor.stop()
+        ringer.stop()
         serviceScope.cancel()
+    }
+
+    companion object {
+        const val ACTION_STOP_RINGING = "dev.hyprconnect.app.STOP_RINGING"
     }
 }

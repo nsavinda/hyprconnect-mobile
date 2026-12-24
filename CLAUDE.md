@@ -67,12 +67,12 @@ app/src/main/java/dev/hyprconnect/app/
 - **mDNS discovery:** `_hyprconnect._tcp.` via Android NsdManager
 
 ### Key JSON-RPC Methods
-**Phone sends:** `pair.request`, `clipboard.set`, `battery.update`, `notification.push`, `notification.dismiss`, `file.offer`
-**Phone receives:** `pair.approved`, `clipboard.set`
+**Phone sends:** `pair.request`, `pair.reveal`, `pair.complete`, `pair.cancel`, `clipboard.set`, `battery.update`, `notification.push`, `notification.dismiss`, `file.offer`
+**Phone receives:** `pair.approved`, `pair.closed`, `device.unpaired`, `clipboard.set`
 
 ### Pairing
-- Initial connect with InsecureSkipVerify
-- SAS code: `SHA256(sorted_fingerprints) % 1,000,000`
+- `PairingClient` uses its own connection to an unverified desktop that carries only `pair.*`; every other connection is pinned (`PinnedTls.kt`)
+- Commit-then-reveal code in `PairingCrypto.kt`, computed on the phone and never accepted from the desktop. Must match the daemon's `internal/pairing/sas.go`; both test the same vector
 - On approval: store daemon cert in BKS keystore, reconnect with mutual TLS
 
 ## Key Dependencies

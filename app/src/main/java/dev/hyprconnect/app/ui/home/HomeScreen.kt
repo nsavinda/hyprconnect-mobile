@@ -32,7 +32,8 @@ fun HomeScreen(
 ) {
     val discoveredDevices by viewModel.discoveredDevices.collectAsState()
     val pairedDevices by viewModel.pairedDevices.collectAsState()
-    var isScanning by remember { mutableStateOf(false) }
+    val isScanning by viewModel.isDiscovering.collectAsState()
+    val newDevices = discoveredDevices.filter { found -> pairedDevices.none { it.id == found.id } }
 
     LaunchedEffect(Unit) {
         viewModel.startDiscovery()
@@ -46,7 +47,8 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(HyprGlassDeep)
-                    .padding(horizontal = 20.dp, vertical = 20.dp)
+                    .statusBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
             ) {
                 Column {
                     Text(
@@ -78,8 +80,7 @@ fun HomeScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = {
-                    isScanning = !isScanning
-                    if (isScanning) viewModel.startDiscovery() else viewModel.stopDiscovery()
+                    if (isScanning) viewModel.stopDiscovery() else viewModel.startDiscovery()
                 },
                 containerColor = if (isScanning) HyprSurface1 else HyprBlue,
                 contentColor   = if (isScanning) HyprSubtext1 else HyprCrust,
@@ -95,13 +96,14 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(vertical = 16.dp)
+            // Bottom space keeps the last card clear of the Scan button.
+            contentPadding = PaddingValues(top = 16.dp, bottom = 96.dp)
         ) {
             if (pairedDevices.isNotEmpty()) {
                 item {
                     SectionLabel("// Paired Devices")
                 }
-                items(pairedDevices) { device ->
+                items(pairedDevices, key = { "paired:" + it.id }) { device ->
                     DeviceCard(
                         device = device,
                         onClick = { onNavigateToDeviceDetail(device.id) }
@@ -109,7 +111,7 @@ fun HomeScreen(
                 }
             }
 
-            if (isScanning || discoveredDevices.isNotEmpty()) {
+            if (isScanning || newDevices.isNotEmpty()) {
                 item { Spacer(Modifier.height(8.dp)) }
                 item {
                     Row(
@@ -135,7 +137,7 @@ fun HomeScreen(
                     }
                 }
 
-                if (discoveredDevices.isEmpty() && isScanning) {
+                if (newDevices.isEmpty() && isScanning) {
                     item {
                         Box(
                             Modifier
@@ -161,15 +163,16 @@ fun HomeScreen(
                     }
                 }
 
-                items(discoveredDevices.filter { dev -> pairedDevices.none { it.id == dev.id } }) { device ->
+                items(newDevices, key = { "new:" + it.id }) { device ->
                     DeviceCard(
                         device = device,
+                        statusText = "Tap to pair",
                         onClick = { onNavigateToPairing(device.id) }
                     )
                 }
             }
 
-            if (pairedDevices.isEmpty() && discoveredDevices.isEmpty() && !isScanning) {
+            if (pairedDevices.isEmpty() && newDevices.isEmpty() && !isScanning) {
                 item {
                     Column(
                         modifier = Modifier
@@ -202,7 +205,7 @@ fun HomeScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Tap Scan to Find Your Desktop",
+                            "Start HyprConnect on Your Desktop, Then Tap Scan",
                             style = MaterialTheme.typography.bodySmall,
                             color = HyprOverlay0
                         )

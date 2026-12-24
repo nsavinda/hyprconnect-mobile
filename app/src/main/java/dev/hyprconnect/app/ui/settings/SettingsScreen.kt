@@ -43,6 +43,10 @@ fun SettingsScreen(
     val maxConcurrent  by viewModel.maxConcurrentTransfers.collectAsState()
     var showClearDialog by remember { mutableStateOf(false) }
 
+    // The field owns its text while typing: storage answers late, and feeding
+    // that back would move the cursor and drop characters.
+    var editedName by remember { mutableStateOf<String?>(null) }
+
     // Re-check on every resume so indicators update after returning from system settings.
     var canDrawOverApps by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     var accessibilityEnabled by remember { mutableStateOf(isAccessibilityServiceEnabled(context)) }
@@ -56,7 +60,7 @@ fun SettingsScreen(
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            containerColor = HyprGlassDeep,
+            containerColor = HyprMantle,
             shape = RoundedCornerShape(18.dp),
             title = {
                 Text(
@@ -144,8 +148,11 @@ fun SettingsScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
-                            value = deviceName,
-                            onValueChange = { viewModel.updateDeviceName(it) },
+                            value = editedName ?: deviceName,
+                            onValueChange = {
+                                editedName = it
+                                viewModel.updateDeviceName(it)
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             textStyle = LocalTextStyle.current.copy(
