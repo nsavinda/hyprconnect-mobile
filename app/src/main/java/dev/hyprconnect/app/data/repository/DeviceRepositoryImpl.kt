@@ -1,5 +1,6 @@
 package dev.hyprconnect.app.data.repository
 
+import android.util.Base64
 import android.util.Log
 import dev.hyprconnect.app.data.local.CertificateStore
 import dev.hyprconnect.app.data.local.SettingsDataStore
@@ -38,6 +39,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.put
 import javax.inject.Inject
@@ -389,8 +391,37 @@ class DeviceRepositoryImpl @Inject constructor(
             title = result["title"]?.jsonPrimitive?.contentOrNull ?: "",
             artist = result["artist"]?.jsonPrimitive?.contentOrNull ?: "",
             album = result["album"]?.jsonPrimitive?.contentOrNull ?: "",
-            status = result["status"]?.jsonPrimitive?.contentOrNull ?: "stopped"
+            status = result["status"]?.jsonPrimitive?.contentOrNull ?: "stopped",
+            player = result["player"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null },
+            durationMs = result["duration_ms"]?.jsonPrimitive?.longOrNull ?: 0,
+            positionMs = result["position_ms"]?.jsonPrimitive?.longOrNull ?: 0,
+            artId = result["art_id"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null }
         )
+    }
+
+    override suspend fun seekMedia(positionMs: Long, player: String?): Boolean {
+        val request = JsonRpcRequest(
+            method = "media.seek",
+            params = buildJsonObject {
+                put("position_ms", positionMs)
+                if (player != null) put("player", player)
+            },
+            id = nextRpcId()
+        )
+        val result = sendAndAwait(request)?.result as? JsonObject ?: return false
+        return result["success"]?.jsonPrimitive?.booleanOrNull ?: false
+    }
+
+    override suspend fun getMediaArt(artId: String): ByteArray? {
+        val request = JsonRpcRequest(
+            method = "media.art",
+            params = buildJsonObject { put("art_id", artId) },
+            id = nextRpcId()
+        )
+        // The desktop may have to download the cover first.
+        val result = client.sendRequestAwait(request, timeoutMs = 12_000)?.result as? JsonObject ?: return null
+        val data = result["data"]?.jsonPrimitive?.contentOrNull ?: return null
+        return runCatching { Base64.decode(data, Base64.DEFAULT) }.getOrNull()
     }
 
     override suspend fun inputMouseMove(dx: Float, dy: Float): Boolean {
