@@ -18,6 +18,7 @@ class SettingsRepositoryImpl @Inject constructor(
     override val fileTransfer: Flow<Boolean> = settingsDataStore.fileTransfer
     override val mediaControl: Flow<Boolean> = settingsDataStore.mediaControl
     override val batteryReporting: Flow<Boolean> = settingsDataStore.batteryReporting
+    override val showWorkspaces: Flow<Boolean> = settingsDataStore.showWorkspaces
     override val quicTransfer: Flow<Boolean> = settingsDataStore.quicTransfer
     override val maxConcurrentTransfers: Flow<Int> = settingsDataStore.maxConcurrentTransfers
 
@@ -27,6 +28,7 @@ class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setFileTransfer(enabled: Boolean) = settingsDataStore.setFileTransfer(enabled)
     override suspend fun setMediaControl(enabled: Boolean) = settingsDataStore.setMediaControl(enabled)
     override suspend fun setBatteryReporting(enabled: Boolean) = settingsDataStore.setBatteryReporting(enabled)
+    override suspend fun setShowWorkspaces(enabled: Boolean) = settingsDataStore.setShowWorkspaces(enabled)
     override suspend fun setQuicTransfer(enabled: Boolean) = settingsDataStore.setQuicTransfer(enabled)
     override suspend fun setMaxConcurrentTransfers(value: Int) = settingsDataStore.setMaxConcurrentTransfers(value)
 

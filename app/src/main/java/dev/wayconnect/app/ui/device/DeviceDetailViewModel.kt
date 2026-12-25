@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dev.wayconnect.app.domain.model.Device
 import dev.wayconnect.app.domain.model.Workspace
 import dev.wayconnect.app.domain.repository.DeviceRepository
+import dev.wayconnect.app.domain.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -12,11 +13,16 @@ import javax.inject.Inject
 
 @HiltViewModel
 class DeviceDetailViewModel @Inject constructor(
-    private val deviceRepository: DeviceRepository
+    private val deviceRepository: DeviceRepository,
+    settingsRepository: SettingsRepository
 ) : ViewModel() {
 
     private val _device = MutableStateFlow<Device?>(null)
     val device: StateFlow<Device?> = _device.asStateFlow()
+
+    /** Off until the setting is read, so hidden workspaces never flash up. */
+    val showWorkspaces: StateFlow<Boolean> = settingsRepository.showWorkspaces
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     private val _workspaces = MutableStateFlow<List<Workspace>>(emptyList())
     val workspaces: StateFlow<List<Workspace>> = _workspaces.asStateFlow()

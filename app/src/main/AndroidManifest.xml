@@ -18,6 +18,8 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Lets RingActivity cover the lock screen while the phone rings. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Required so mDNS (JmDNS) can receive multicast packets while Wi-Fi is in power-save mode. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- ACCESS_WIFI_STATE: read current Wi-Fi address so JmDNS binds to the right NIC. -->
@@ -95,6 +97,16 @@
             android:noHistory="true"
             android:excludeFromRecents="true"
             android:exported="false" />
+
+        <!-- "Find my phone": shown over everything, with a button to stop ringing. -->
+        <activity
+            android:name=".service.RingActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:theme="@style/Theme.WayConnect" />
 
         <!-- Minimal accessibility service — grants the process background clipboard access. -->
         <service

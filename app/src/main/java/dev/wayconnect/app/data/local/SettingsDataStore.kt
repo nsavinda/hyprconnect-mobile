@@ -27,6 +27,7 @@ class SettingsDataStore @Inject constructor(
         val FILE_TRANSFER = booleanPreferencesKey("file_transfer")
         val MEDIA_CONTROL = booleanPreferencesKey("media_control")
         val BATTERY_REPORTING = booleanPreferencesKey("battery_reporting")
+        val SHOW_WORKSPACES = booleanPreferencesKey("show_workspaces")
         val QUIC_TRANSFER = booleanPreferencesKey("quic_transfer")
         val MAX_CONCURRENT_TRANSFERS = intPreferencesKey("max_concurrent_transfers")
         val PAIRED_DEVICES = stringPreferencesKey("paired_devices")
@@ -38,6 +39,8 @@ class SettingsDataStore @Inject constructor(
     val fileTransfer: Flow<Boolean> = context.dataStore.data.map { it[FILE_TRANSFER] ?: true }
     val mediaControl: Flow<Boolean> = context.dataStore.data.map { it[MEDIA_CONTROL] ?: true }
     val batteryReporting: Flow<Boolean> = context.dataStore.data.map { it[BATTERY_REPORTING] ?: true }
+    /** Off by default: only Hyprland desktops have them. */
+    val showWorkspaces: Flow<Boolean> = context.dataStore.data.map { it[SHOW_WORKSPACES] ?: false }
     val quicTransfer: Flow<Boolean> = context.dataStore.data.map { it[QUIC_TRANSFER] ?: true }
     val maxConcurrentTransfers: Flow<Int> = context.dataStore.data.map {
         (it[MAX_CONCURRENT_TRANSFERS] ?: 4).coerceIn(1, 16)
@@ -81,6 +84,10 @@ class SettingsDataStore @Inject constructor(
 
     suspend fun setBatteryReporting(enabled: Boolean) {
         context.dataStore.edit { it[BATTERY_REPORTING] = enabled }
+    }
+
+    suspend fun setShowWorkspaces(enabled: Boolean) {
+        context.dataStore.edit { it[SHOW_WORKSPACES] = enabled }
     }
 
     suspend fun setQuicTransfer(enabled: Boolean) {

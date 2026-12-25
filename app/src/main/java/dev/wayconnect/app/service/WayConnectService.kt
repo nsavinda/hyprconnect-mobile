@@ -41,7 +41,6 @@ class WayConnectService : Service() {
         super.onCreate()
         Log.d(TAG, "Service onCreate")
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, createNotification())
 
         clipboardMonitor.start()
         startBatteryUpdates()
@@ -148,6 +147,9 @@ class WayConnectService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.d(TAG, "Service onStartCommand")
+        // On every start: the notification stays hidden if the permission for it
+        // was only granted after the last one.
+        startForeground(NOTIFICATION_ID, createNotification())
         if (intent?.action == ACTION_STOP_RINGING) ringer.stop()
         return START_STICKY
     }

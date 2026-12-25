@@ -1,10 +1,14 @@
 package dev.wayconnect.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.IntentCompat
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
@@ -26,6 +30,12 @@ class MainActivity : ComponentActivity() {
 
     private var sharedUris by mutableStateOf<List<Uri>>(emptyList())
 
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            // The service is already running; let it show its notification now.
+            if (granted) startService()
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -35,8 +45,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState != null) fileSender.skipShared(sharedUris)
 
         // Start WayConnectService when the app opens
-        val serviceIntent = Intent(this, WayConnectService::class.java)
-        startForegroundService(serviceIntent)
+        startService()
+        if (savedInstanceState == null) askForNotifications()
 
         setContent {
             WayConnectTheme {
@@ -44,6 +54,22 @@ class MainActivity : ComponentActivity() {
                 NavGraph(sharedUris = sharedUris)
             }
         }
+    }
+
+    private fun startService() {
+        startForegroundService(Intent(this, WayConnectService::class.java))
+    }
+
+    /**
+     * Without this permission, received files and ringing stay invisible.
+     * Someone who said no is not asked again.
+     */
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return
+        if (shouldShowRequestPermissionRationale(permission)) return
+        notificationPermission.launch(permission)
     }
 
     override fun onResume() {

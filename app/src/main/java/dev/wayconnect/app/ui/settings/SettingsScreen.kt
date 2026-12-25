@@ -38,6 +38,7 @@ fun SettingsScreen(
     val deviceName     by viewModel.deviceName.collectAsState()
     val notificationSync by viewModel.notificationSync.collectAsState()
     val clipboardSync  by viewModel.clipboardSync.collectAsState()
+    val showWorkspaces by viewModel.showWorkspaces.collectAsState()
     val quicTransfer   by viewModel.quicTransfer.collectAsState()
     val maxConcurrent  by viewModel.maxConcurrentTransfers.collectAsState()
     var showClearDialog by remember { mutableStateOf(false) }
@@ -131,6 +132,13 @@ fun SettingsScreen(
                         )
                         GlassDivider()
                         WayToggleItem(
+                            title       = "Workspaces",
+                            description = "Show and switch workspaces (Hyprland only)",
+                            checked     = showWorkspaces,
+                            onCheckedChange = { viewModel.setShowWorkspaces(it) }
+                        )
+                        GlassDivider()
+                        WayToggleItem(
                             title       = "Clipboard sync",
                             description = "Share clipboard between devices",
                             checked     = clipboardSync,
@@ -172,41 +180,43 @@ fun SettingsScreen(
                                 }
                             }
 
-                            // Display over other apps row (fallback)
-                            GlassDivider()
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        "Display over other apps",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = WayText
-                                    )
-                                    Text(
-                                        if (canDrawOverApps) "Fallback is on"
-                                        else "Fallback if accessibility is unavailable",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = WaySubtext1
-                                    )
-                                }
-                                if (!canDrawOverApps) {
-                                    Spacer(Modifier.width(8.dp))
-                                    TextButton(
-                                        onClick = {
-                                            context.startActivity(Intent(
-                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                Uri.parse("package:${context.packageName}")
-                                            ))
-                                        },
-                                        colors = ButtonDefaults.textButtonColors(contentColor = WayBlue)
-                                    ) {
-                                        Text("Grant", style = MaterialTheme.typography.bodySmall)
-                                    }
+                        }
+
+                        // Needed for RingActivity while the phone is in use, and a fallback
+                        // for reading the clipboard in the background
+                        GlassDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Display over other apps",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = WayText
+                                )
+                                Text(
+                                    if (canDrawOverApps) "Ringing covers the screen"
+                                    else "Shows ringing on the whole screen while you use the phone",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = WaySubtext1
+                                )
+                            }
+                            if (!canDrawOverApps) {
+                                Spacer(Modifier.width(8.dp))
+                                TextButton(
+                                    onClick = {
+                                        context.startActivity(Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:${context.packageName}")
+                                        ))
+                                    },
+                                    colors = ButtonDefaults.textButtonColors(contentColor = WayBlue)
+                                ) {
+                                    Text("Grant", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }

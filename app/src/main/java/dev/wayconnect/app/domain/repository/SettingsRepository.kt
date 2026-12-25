@@ -9,6 +9,7 @@ interface SettingsRepository {
     val fileTransfer: Flow<Boolean>
     val mediaControl: Flow<Boolean>
     val batteryReporting: Flow<Boolean>
+    val showWorkspaces: Flow<Boolean>
     val quicTransfer: Flow<Boolean>
     val maxConcurrentTransfers: Flow<Int>
 
@@ -18,6 +19,7 @@ interface SettingsRepository {
     suspend fun setFileTransfer(enabled: Boolean)
     suspend fun setMediaControl(enabled: Boolean)
     suspend fun setBatteryReporting(enabled: Boolean)
+    suspend fun setShowWorkspaces(enabled: Boolean)
     suspend fun setQuicTransfer(enabled: Boolean)
     suspend fun setMaxConcurrentTransfers(value: Int)
     suspend fun clearAllData()
