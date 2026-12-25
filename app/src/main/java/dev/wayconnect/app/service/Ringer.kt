@@ -20,11 +20,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
  * Makes the phone findable: rings at full alarm volume, which is heard even
  * when the phone is muted, until stopped or [DURATION_MS] have passed.
+ * [RingActivity] covers the screen meanwhile, where Android lets it.
  */
 @Singleton
 class Ringer @Inject constructor(@ApplicationContext private val context: Context) {
@@ -32,13 +36,24 @@ class Ringer @Inject constructor(@ApplicationContext private val context: Contex
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
+    private val _isRinging = MutableStateFlow(false)
+    val isRinging: StateFlow<Boolean> = _isRinging.asStateFlow()
+
     private var player: MediaPlayer? = null
     private var volumeBefore: Int? = null
     private var timeout: Job? = null
 
     fun start() {
         scope.launch {
-            stopNow()
+            silence()
+            _isRinging.value = true
+            notifications.notify(NOTIFICATION_ID, notification())
+            showScreen()
+            timeout = launch {
+                delay(DURATION_MS)
+                stopNow()
+            }
+
             val attributes = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -62,24 +77,37 @@ class Ringer @Inject constructor(@ApplicationContext private val context: Contex
             ringing.setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK)
             ringing.isLooping = true
             ringing.start()
-            notifications.notify(NOTIFICATION_ID, notification())
-            timeout = launch {
-                delay(DURATION_MS)
-                stopNow()
-            }
         }
     }
+
+    /**
+     * The notification opens the screen only if the phone is locked or not in
+     * use. Otherwise this does, if WayConnect is open or may display over other
+     * apps; if not, Android ignores it and the notification has to do.
+     */
+    private fun showScreen() {
+        runCatching { context.startActivity(ringScreen()) }
+            .onFailure { Log.w(TAG, "Cannot show the ringing screen: ${it.message}") }
+    }
+
+    private fun ringScreen() =
+        Intent(context, RingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun stop() {
         scope.launch { stopNow() }
     }
 
     private fun stopNow() {
+        silence()
+        notifications.cancel(NOTIFICATION_ID)
+        _isRinging.value = false
+    }
+
+    private fun silence() {
         player?.release()
         player = null
         volumeBefore?.let { runCatching { audio.setStreamVolume(AudioManager.STREAM_ALARM, it, 0) } }
         volumeBefore = null
-        notifications.cancel(NOTIFICATION_ID)
         timeout?.cancel()
         timeout = null
     }
@@ -103,6 +131,10 @@ class Ringer @Inject constructor(@ApplicationContext private val context: Contex
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setContentIntent(stop)
+            .setFullScreenIntent(
+                PendingIntent.getActivity(context, 0, ringScreen(), PendingIntent.FLAG_IMMUTABLE),
+                true
+            )
             .setDeleteIntent(stop)
             .addAction(0, "Stop", stop)
             .build()
