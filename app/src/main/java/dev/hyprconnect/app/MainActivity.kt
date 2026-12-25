@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dagger.hilt.android.AndroidEntryPoint
 import dev.hyprconnect.app.service.ClipboardMonitor
+import dev.hyprconnect.app.service.FileSender
 import dev.hyprconnect.app.service.HyprConnectService
 import dev.hyprconnect.app.ui.navigation.NavGraph
 import dev.hyprconnect.app.ui.theme.HyprConnectTheme
@@ -21,6 +22,7 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
 
     @Inject lateinit var clipboardMonitor: ClipboardMonitor
+    @Inject lateinit var fileSender: FileSender
 
     private var sharedUris by mutableStateOf<List<Uri>>(emptyList())
 
@@ -29,6 +31,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         sharedUris = extractSharedUris(intent)
+        // Recreated, e.g. by rotating: the intent is still the old one.
+        if (savedInstanceState != null) fileSender.skipShared(sharedUris)
 
         // Start HyprConnectService when the app opens
         val serviceIntent = Intent(this, HyprConnectService::class.java)
