@@ -38,6 +38,7 @@ fun SettingsScreen(
     val deviceName     by viewModel.deviceName.collectAsState()
     val notificationSync by viewModel.notificationSync.collectAsState()
     val clipboardSync  by viewModel.clipboardSync.collectAsState()
+    val showWorkspaces by viewModel.showWorkspaces.collectAsState()
     val quicTransfer   by viewModel.quicTransfer.collectAsState()
     val maxConcurrent  by viewModel.maxConcurrentTransfers.collectAsState()
     var showClearDialog by remember { mutableStateOf(false) }
@@ -128,6 +129,13 @@ fun SettingsScreen(
                             description = "Mirror phone notifications to desktop",
                             checked     = notificationSync,
                             onCheckedChange = { viewModel.setNotificationSync(it) }
+                        )
+                        GlassDivider()
+                        WayToggleItem(
+                            title       = "Workspaces",
+                            description = "Show and switch workspaces (Hyprland only)",
+                            checked     = showWorkspaces,
+                            onCheckedChange = { viewModel.setShowWorkspaces(it) }
                         )
                         GlassDivider()
                         WayToggleItem(

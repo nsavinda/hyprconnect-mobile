@@ -44,6 +44,7 @@ fun DeviceDetailScreen(
     onNavigateToClipboard: () -> Unit = {}
 ) {
     val device by viewModel.device.collectAsState()
+    val showWorkspaces by viewModel.showWorkspaces.collectAsState()
     val workspaces by viewModel.workspaces.collectAsState()
     val isWorkspaceLoading by viewModel.isWorkspaceLoading.collectAsState()
     val workspaceActionError by viewModel.workspaceActionError.collectAsState()
@@ -76,9 +77,11 @@ fun DeviceDetailScreen(
 
     LaunchedEffect(device?.status) {
         if (device?.status is DeviceStatus.Connected) {
-            viewModel.loadWorkspaces()
             viewModel.loadSystemControls()
         }
+    }
+    LaunchedEffect(device?.status, showWorkspaces) {
+        if (showWorkspaces && device?.status is DeviceStatus.Connected) viewModel.loadWorkspaces()
     }
 
     GlassScaffold(
@@ -163,8 +166,10 @@ fun DeviceDetailScreen(
                             )
                         }
                     }
+                }
 
-                    // Workspaces
+                // Workspaces
+                if (isConnected && showWorkspaces) {
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

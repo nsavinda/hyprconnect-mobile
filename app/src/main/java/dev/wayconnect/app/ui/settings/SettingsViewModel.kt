@@ -26,6 +26,9 @@ class SettingsViewModel @Inject constructor(
     val clipboardSync: StateFlow<Boolean> = settingsRepository.clipboardSync
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
+    val showWorkspaces: StateFlow<Boolean> = settingsRepository.showWorkspaces
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     val quicTransfer: StateFlow<Boolean> = settingsRepository.quicTransfer
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
@@ -47,6 +50,12 @@ class SettingsViewModel @Inject constructor(
     fun setClipboardSync(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setClipboardSync(enabled)
+        }
+    }
+
+    fun setShowWorkspaces(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setShowWorkspaces(enabled)
         }
     }
 
