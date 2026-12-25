@@ -2,5 +2,5 @@
 <!-- Used up to Android 11; see data_extraction_rules.xml for later versions. -->
 <full-backup-content>
     <!-- Holds this phone's private key: it must never leave the device. -->
-    <exclude domain="file" path="hyprconnect_v2.bks" />
+    <exclude domain="file" path="wayconnect_v2.bks" />
 </full-backup-content>

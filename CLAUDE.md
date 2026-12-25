@@ -1,25 +1,25 @@
-# HyprConnect Android App
+# WayConnect Android App
 
-Android companion for the HyprConnect desktop daemon. Syncs notifications, clipboard, battery, and files between phone and desktop.
+Android companion for the WayConnect desktop daemon. Syncs notifications, clipboard, battery, and files between phone and desktop.
 
 ## Architecture
 
 **Language:** Kotlin | **UI:** Jetpack Compose + Material 3 | **DI:** Hilt
 **Pattern:** Clean Architecture (domain/data/ui layers) + MVVM
-**Min SDK:** 26 | **Target SDK:** 35 | **Namespace:** `dev.hyprconnect.app`
+**Min SDK:** 26 | **Target SDK:** 35 | **Namespace:** `dev.wayconnect.app`
 
 ## Project Structure
 
 ```
-app/src/main/java/dev/hyprconnect/app/
+app/src/main/java/dev/wayconnect/app/
   MainActivity.kt                    # Entry activity, starts foreground service
-  HyprConnectApplication.kt         # @HiltAndroidApp
+  WayConnectApplication.kt         # @HiltAndroidApp
   data/
     local/
       CertificateStore.kt           # BKS keystore, self-signed RSA 2048 certs
       SettingsDataStore.kt           # DataStore preferences
     remote/
-      HyprConnectClient.kt          # TLS 1.3 socket + JSON-RPC 2.0 client
+      WayConnectClient.kt          # TLS 1.3 socket + JSON-RPC 2.0 client
       JsonRpcMessage.kt             # JSON-RPC message types
       DeviceDiscovery.kt            # mDNS/NsdManager discovery
     repository/
@@ -42,8 +42,8 @@ app/src/main/java/dev/hyprconnect/app/
       SendClipboardUseCase.kt
       SyncNotificationsUseCase.kt
   service/
-    HyprConnectService.kt           # Foreground service: pairing, battery updates (60s), clipboard
-    HyprNotificationListenerService.kt  # NotificationListenerService -> notification.push
+    WayConnectService.kt           # Foreground service: pairing, battery updates (60s), clipboard
+    WayNotificationListenerService.kt  # NotificationListenerService -> notification.push
     ClipboardMonitor.kt             # Clipboard change monitor (500ms rate limit)
   ui/
     navigation/NavGraph.kt          # Routes: home, settings, pairing/{id}, device/{id}, file_transfer
@@ -64,7 +64,7 @@ app/src/main/java/dev/hyprconnect/app/
 ### Network (Phone <-> Daemon)
 - **TLS 1.3** mutual authentication over TCP
 - **JSON-RPC 2.0** newline-delimited messages
-- **mDNS discovery:** `_hyprconnect._tcp.` via Android NsdManager
+- **mDNS discovery:** `_wayconnect._tcp.` via Android NsdManager
 
 ### Key JSON-RPC Methods
 **Phone sends:** `pair.request`, `pair.reveal`, `pair.complete`, `pair.cancel`, `clipboard.set`, `battery.update`, `notification.push`, `notification.dismiss`, `file.offer`
@@ -99,7 +99,7 @@ POST_NOTIFICATIONS, BIND_NOTIFICATION_LISTENER_SERVICE, READ_MEDIA_*, RECEIVE_BO
 
 ## Data Storage
 
-- **Keystore:** `filesDir/hyprconnect_v2.bks` (BKS format, BouncyCastle)
+- **Keystore:** `filesDir/wayconnect_v2.bks` (BKS format, BouncyCastle)
 - **Preferences:** DataStore at `filesDir/settings.preferences_pb`
 - **Settings keys:** device_name, notification_sync, clipboard_sync, file_transfer, media_control, battery_reporting
 

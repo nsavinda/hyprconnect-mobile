@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "HyprConnect"
+rootProject.name = "WayConnect"
 include(":app")
