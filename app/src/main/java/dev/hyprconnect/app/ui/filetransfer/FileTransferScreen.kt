@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import dev.hyprconnect.app.domain.model.FileTransfer
+import dev.hyprconnect.app.domain.model.FolderBatch
 import dev.hyprconnect.app.ui.components.*
 import dev.hyprconnect.app.ui.theme.*
 import dev.hyprconnect.app.util.toHumanReadableSize
@@ -36,14 +38,8 @@ fun FileTransferScreen(
     val activeCount by viewModel.activeCount.collectAsState()
     val nowMs = System.currentTimeMillis()
     val context = LocalContext.current
-    val handledUris = remember { mutableSetOf<String>() }
 
-    LaunchedEffect(sharedUris) {
-        sharedUris.forEach { uri ->
-            val key = uri.toString()
-            if (handledUris.add(key)) viewModel.sendSharedUri(context, uri)
-        }
-    }
+    LaunchedEffect(sharedUris) { viewModel.sendShared(sharedUris) }
 
     val pickFilesLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -54,7 +50,7 @@ fun FileTransferScreen(
                     uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             } catch (_: SecurityException) { /* not all providers support persisting */ }
-            viewModel.sendUri(context, uri, relativePath = null)
+            viewModel.sendFile(uri)
         }
     }
 
@@ -67,7 +63,7 @@ fun FileTransferScreen(
                     uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             } catch (_: SecurityException) { }
-            viewModel.sendFolder(context, uri)
+            viewModel.sendFolder(uri)
         }
     }
 
@@ -75,10 +71,18 @@ fun FileTransferScreen(
         title = "File transfer",
         subtitle = when {
             transfers.isEmpty() -> null
-            activeCount == 0 -> "${transfers.size} done · took ${formatElapsed(overallElapsedMs)}"
+            activeCount == 0 -> "${transfers.size} finished · took ${formatElapsed(overallElapsedMs)}"
             else -> "$activeCount active · ${formatElapsed(overallElapsedMs)}"
         },
-        onNavigateBack = onNavigateBack
+        onNavigateBack = onNavigateBack,
+        actions = {
+            if (activeCount < transfers.size) {
+                TextButton(
+                    onClick = { viewModel.clearFinished() },
+                    colors = ButtonDefaults.textButtonColors(contentColor = HyprBlue)
+                ) { Text("Clear finished") }
+            }
+        }
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -109,7 +113,11 @@ fun FileTransferScreen(
                 )
             }
             items(transfers, key = { it.id }) { transfer ->
-                TransferCard(transfer = transfer, nowMs = nowMs)
+                TransferCard(
+                    transfer = transfer,
+                    nowMs = nowMs,
+                    onCancel = { viewModel.cancel(transfer.id) }
+                )
             }
         }
     }
@@ -177,19 +185,7 @@ private fun BatchCard(batch: FolderBatch, nowMs: Long, onCancel: () -> Unit) {
                         style = MaterialTheme.typography.titleSmall,
                         color = accent
                     )
-                    if (batch.active) {
-                        Spacer(Modifier.width(6.dp))
-                        IconButton(
-                            onClick = onCancel,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Close,
-                                "Cancel",
-                                tint = HyprSubtext1
-                            )
-                        }
-                    }
+                    if (batch.active) CancelButton(batch.rootName, onCancel)
                 }
             }
 
@@ -268,18 +264,21 @@ private fun PickerButton(
     }
 }
 
-// The view model reports failures only through the status text.
-private val FailureWords = listOf("error", "failed", "cannot", "timed out", "not connected", "rejected", "invalid", "missing")
-
-private fun isFailure(status: String): Boolean =
-    !status.endsWith("Using TCP") && FailureWords.any { status.contains(it, ignoreCase = true) }
+@Composable
+private fun CancelButton(name: String, onClick: () -> Unit) {
+    // Lines the icon up with the card's content; the touch area reaches further.
+    IconButton(onClick = onClick, modifier = Modifier.offset(x = 13.dp)) {
+        Icon(Icons.Default.Close, "Cancel $name", Modifier.size(22.dp), tint = HyprSubtext1)
+    }
+}
 
 @Composable
-private fun TransferCard(transfer: FileTransfer, nowMs: Long) {
-    val progressColor = when {
-        transfer.progress >= 1f -> HyprGreen
-        isFailure(transfer.status) -> HyprPink
-        else -> HyprBlue
+private fun TransferCard(transfer: FileTransfer, nowMs: Long, onCancel: () -> Unit) {
+    val progressColor = when (transfer.state) {
+        FileTransfer.State.ACTIVE -> HyprBlue
+        FileTransfer.State.DONE -> HyprGreen
+        FileTransfer.State.FAILED -> HyprPink
+        FileTransfer.State.CANCELED -> HyprOverlay
     }
 
     GlassCard(Modifier.fillMaxWidth()) {
@@ -317,6 +316,8 @@ private fun TransferCard(transfer: FileTransfer, nowMs: Long) {
                     style = MaterialTheme.typography.titleSmall,
                     color = progressColor
                 )
+                // Nothing is left to stop once all bytes are sent.
+                if (transfer.isActive && transfer.progress < 1f) CancelButton(transfer.name, onCancel)
             }
 
             Spacer(Modifier.height(10.dp))

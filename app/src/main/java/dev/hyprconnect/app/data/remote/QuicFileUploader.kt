@@ -74,6 +74,7 @@ class QuicFileUploader @Inject constructor(
      * @param uri          content URI of the file to upload
      * @param fileSize     known file size in bytes
      * @param contentResolver for opening the URI stream
+     * @param onStart      receives a function that aborts the upload at once
      * @param onProgress   called with bytes sent so far
      * @return UploadResult with success/failure and server response
      */
@@ -85,6 +86,7 @@ class QuicFileUploader @Inject constructor(
         fileSize: Long,
         contentResolver: ContentResolver,
         shouldCancel: (() -> Boolean)? = null,
+        onStart: ((abort: () -> Unit) -> Unit)? = null,
         onProgress: ((bytesSent: Long) -> Unit)? = null
     ): UploadResult = withContext(Dispatchers.IO) {
         val url = "https://$host:$quicPort/upload/$uploadToken"
@@ -118,7 +120,9 @@ class QuicFileUploader @Inject constructor(
             .build()
 
         try {
-            client.newCall(request).execute().use { response ->
+            val call = client.newCall(request)
+            onStart?.invoke(call::cancel)
+            call.execute().use { response ->
                 val responseBody = response.body?.string() ?: ""
                 Log.d(TAG, "Upload response: status=${response.code} protocol=${response.protocol} body=$responseBody")
 
