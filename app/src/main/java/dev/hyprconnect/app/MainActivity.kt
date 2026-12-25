@@ -4,20 +4,16 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.core.content.IntentCompat
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import dagger.hilt.android.AndroidEntryPoint
 import dev.hyprconnect.app.service.ClipboardMonitor
 import dev.hyprconnect.app.service.HyprConnectService
 import dev.hyprconnect.app.ui.navigation.NavGraph
-import dev.hyprconnect.app.ui.theme.HyprBackdropBrush
 import dev.hyprconnect.app.ui.theme.HyprConnectTheme
 import javax.inject.Inject
 
@@ -30,6 +26,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         sharedUris = extractSharedUris(intent)
 
@@ -39,13 +36,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             HyprConnectTheme {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(HyprBackdropBrush)
-                ) {
-                    NavGraph(sharedUris = sharedUris)
-                }
+                // Each screen paints its own backdrop (GlassScaffold).
+                NavGraph(sharedUris = sharedUris)
             }
         }
     }
