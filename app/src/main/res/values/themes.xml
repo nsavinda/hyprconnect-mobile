@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.HyprConnect" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.WayConnect" parent="android:Theme.Material.NoActionBar">
         <!-- Shown until the first frame is drawn; matches the app backdrop. -->
         <item name="android:windowBackground">@color/backdrop</item>
     </style>
 
     <!-- Fully transparent theme for the clipboard trampoline activity. -->
-    <style name="Theme.HyprConnect.Transparent" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.WayConnect.Transparent" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:colorBackgroundCacheHint">@null</item>

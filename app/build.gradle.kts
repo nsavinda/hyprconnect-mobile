@@ -8,11 +8,11 @@ plugins {
 }
 
 android {
-    namespace = "dev.hyprconnect.app"
+    namespace = "dev.wayconnect.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "dev.hyprconnect.app"
+        applicationId = "dev.wayconnect.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

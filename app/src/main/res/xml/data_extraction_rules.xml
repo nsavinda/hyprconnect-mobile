@@ -2,9 +2,9 @@
 <data-extraction-rules>
     <!-- The keystore holds this phone's private key: it must never leave the device. -->
     <cloud-backup>
-        <exclude domain="file" path="hyprconnect_v2.bks" />
+        <exclude domain="file" path="wayconnect_v2.bks" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="file" path="hyprconnect_v2.bks" />
+        <exclude domain="file" path="wayconnect_v2.bks" />
     </device-transfer>
 </data-extraction-rules>
