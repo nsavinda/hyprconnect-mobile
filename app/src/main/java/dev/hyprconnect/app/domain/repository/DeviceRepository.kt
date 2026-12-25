@@ -48,6 +48,9 @@ interface DeviceRepository {
     // Media control
     suspend fun mediaAction(action: String, player: String? = null): Boolean
     suspend fun getNowPlaying(): NowPlaying?
+    suspend fun seekMedia(positionMs: Long, player: String? = null): Boolean
+    /** The encoded cover image for [NowPlaying.artId], or null if there is none. */
+    suspend fun getMediaArt(artId: String): ByteArray?
 
     // Remote input
     suspend fun inputMouseMove(dx: Float, dy: Float): Boolean

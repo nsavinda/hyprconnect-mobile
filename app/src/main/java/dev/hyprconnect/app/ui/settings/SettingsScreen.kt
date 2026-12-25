@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,16 +19,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import dev.hyprconnect.app.ui.components.*
 import dev.hyprconnect.app.ui.theme.*
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -58,93 +57,38 @@ fun SettingsScreen(
     }
 
     if (showClearDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            containerColor = HyprMantle,
-            shape = RoundedCornerShape(18.dp),
-            title = {
-                Text(
-                    "Clear App Data",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = HyprText
-                )
+        GlassConfirmDialog(
+            title = "Clear app data?",
+            text = "This will clear all settings, paired devices, and cached discovery data. You will need to re-pair your devices.",
+            confirmLabel = "Clear",
+            onConfirm = {
+                showClearDialog = false
+                viewModel.clearAllData { onNavigateBack() }
             },
-            text = {
-                Text(
-                    "This will clear all settings, paired devices, and cached discovery data. You will need to re-pair your devices.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = HyprSubtext1
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearDialog = false
-                        viewModel.clearAllData { onNavigateBack() }
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = HyprPink)
-                ) {
-                    Text("Clear", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showClearDialog = false },
-                    colors = ButtonDefaults.textButtonColors(contentColor = HyprSubtext1)
-                ) {
-                    Text("Cancel", fontFamily = FontFamily.Monospace)
-                }
-            }
+            onDismiss = { showClearDialog = false }
         )
     }
 
-    Scaffold(
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        "Settings",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = HyprText
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = HyprSubtext1)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = HyprGlassDeep)
-            )
-        }
+    GlassScaffold(
+        title = "Settings",
+        onNavigateBack = onNavigateBack,
+        behindDialog = showClearDialog
     ) { padding ->
         LazyColumn(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(vertical = 16.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = padding.listPadding(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Device information section
-            item { SectionLabel("// Device") }
+            item { SectionLabel("Device") }
 
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = HyprGlass),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    border = androidx.compose.foundation.BorderStroke(0.5.dp, HyprGlassBorder),
-                    shape  = RoundedCornerShape(14.dp)
-                ) {
+                GlassCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
                         Text(
-                            "Device Name",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            color = HyprSubtext0
+                            "Device name",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = HyprSubtext1
                         )
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(
@@ -156,7 +100,6 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             textStyle = LocalTextStyle.current.copy(
-                                fontFamily = FontFamily.Monospace,
                                 color = HyprText
                             ),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -166,7 +109,7 @@ fun SettingsScreen(
                                 focusedContainerColor   = HyprGlassDeep,
                                 unfocusedContainerColor = HyprGlassDeep
                             ),
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(12.dp)
                         )
                     }
                 }
@@ -175,33 +118,27 @@ fun SettingsScreen(
             item { Spacer(Modifier.height(4.dp)) }
 
             // Features section
-            item { SectionLabel("// Features") }
+            item { SectionLabel("Features") }
 
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = HyprGlass),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    border = androidx.compose.foundation.BorderStroke(0.5.dp, HyprGlassBorder),
-                    shape  = RoundedCornerShape(14.dp)
-                ) {
+                GlassCard(Modifier.fillMaxWidth()) {
                     Column {
                         HyprToggleItem(
-                            title       = "Notification Sync",
+                            title       = "Notification sync",
                             description = "Mirror phone notifications to desktop",
                             checked     = notificationSync,
                             onCheckedChange = { viewModel.setNotificationSync(it) }
                         )
-                        HyprDivider()
+                        GlassDivider()
                         HyprToggleItem(
-                            title       = "Clipboard Sync",
+                            title       = "Clipboard sync",
                             description = "Share clipboard between devices",
                             checked     = clipboardSync,
                             onCheckedChange = { viewModel.setClipboardSync(it) }
                         )
                         if (clipboardSync) {
                             // Accessibility service row (recommended — works on all OEMs)
-                            HyprDivider()
+                            GlassDivider()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -211,16 +148,15 @@ fun SettingsScreen(
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        "Accessibility Service",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 12.sp,
-                                        color = if (accessibilityEnabled) HyprGreen else HyprSubtext1
+                                        "Accessibility service",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = HyprText
                                     )
                                     Text(
-                                        if (accessibilityEnabled) "Background Clipboard Sync Active"
-                                        else "Enable for Automatic Background Sync (Recommended)",
+                                        if (accessibilityEnabled) "Background clipboard sync is on"
+                                        else "Recommended: syncs the clipboard in the background",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = HyprSubtext0
+                                        color = HyprSubtext1
                                     )
                                 }
                                 if (!accessibilityEnabled) {
@@ -231,13 +167,13 @@ fun SettingsScreen(
                                         },
                                         colors = ButtonDefaults.textButtonColors(contentColor = HyprBlue)
                                     ) {
-                                        Text("Enable", fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                                        Text("Enable", style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
 
                             // Display over other apps row (fallback)
-                            HyprDivider()
+                            GlassDivider()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -247,16 +183,15 @@ fun SettingsScreen(
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        "Display Over Other Apps",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 12.sp,
-                                        color = if (canDrawOverApps) HyprGreen else HyprSubtext1
+                                        "Display over other apps",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = HyprText
                                     )
                                     Text(
-                                        if (canDrawOverApps) "Overlay Fallback Active"
-                                        else "Fallback if Accessibility is Unavailable",
+                                        if (canDrawOverApps) "Fallback is on"
+                                        else "Fallback if accessibility is unavailable",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = HyprSubtext0
+                                        color = HyprSubtext1
                                     )
                                 }
                                 if (!canDrawOverApps) {
@@ -268,9 +203,9 @@ fun SettingsScreen(
                                                 Uri.parse("package:${context.packageName}")
                                             ))
                                         },
-                                        colors = ButtonDefaults.textButtonColors(contentColor = HyprSubtext1)
+                                        colors = ButtonDefaults.textButtonColors(contentColor = HyprBlue)
                                     ) {
-                                        Text("Grant", fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                                        Text("Grant", style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
@@ -282,27 +217,21 @@ fun SettingsScreen(
             item { Spacer(Modifier.height(4.dp)) }
 
             // Transfer section
-            item { SectionLabel("// Transfer") }
+            item { SectionLabel("Transfer") }
 
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = HyprGlass),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    border = androidx.compose.foundation.BorderStroke(0.5.dp, HyprGlassBorder),
-                    shape  = RoundedCornerShape(14.dp)
-                ) {
+                GlassCard(Modifier.fillMaxWidth()) {
                     Column {
                         HyprToggleItem(
-                            title       = "QUIC File Transfer",
+                            title       = "QUIC file transfer",
                             description = "Faster transfers via QUIC protocol",
                             checked     = quicTransfer,
                             onCheckedChange = { viewModel.setQuicTransfer(it) }
                         )
-                        HyprDivider()
+                        GlassDivider()
                         HyprStepperItem(
-                            title = "Max Concurrent Transfers",
-                            description = "Files Uploaded in Parallel From a Folder",
+                            title = "Parallel transfers",
+                            description = "Files sent at the same time",
                             value = maxConcurrent,
                             range = 1..16,
                             onValueChange = { viewModel.setMaxConcurrentTransfers(it) }
@@ -314,16 +243,10 @@ fun SettingsScreen(
             item { Spacer(Modifier.height(4.dp)) }
 
             // About section
-            item { SectionLabel("// About") }
+            item { SectionLabel("About") }
 
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = HyprGlass),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    border = androidx.compose.foundation.BorderStroke(0.5.dp, HyprGlassBorder),
-                    shape  = RoundedCornerShape(14.dp)
-                ) {
+                GlassCard(Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -333,23 +256,10 @@ fun SettingsScreen(
                     ) {
                         Text(
                             "Version",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp,
-                            color = HyprSubtext1
+                            style = MaterialTheme.typography.titleSmall,
+                            color = HyprText
                         )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(HyprBlueContainer)
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                "v0.1.0",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 12.sp,
-                                color = HyprBlue
-                            )
-                        }
+                        Text("0.1.0", style = MaterialTheme.typography.bodyMedium, color = HyprSubtext1)
                     }
                 }
             }
@@ -357,22 +267,15 @@ fun SettingsScreen(
             item { Spacer(Modifier.height(4.dp)) }
 
             // Danger zone
-            item { SectionLabel("// Data") }
+            item { SectionLabel("Data") }
 
             item {
-                OutlinedButton(
+                GlassButton(
+                    label = "Clear app data",
                     onClick = { showClearDialog = true },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = HyprPink),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, HyprPink.copy(alpha = 0.5f))
-                ) {
-                    Text(
-                        "Clear App Data",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+                    accent = HyprPink
+                )
             }
         }
     }
@@ -386,27 +289,6 @@ private fun isAccessibilityServiceEnabled(context: android.content.Context): Boo
         Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
     ) ?: return false
     return enabled.split(":").any { it.equals(name, ignoreCase = true) }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        color = HyprBlue,
-        letterSpacing = 0.8.sp
-    )
-}
-
-@Composable
-private fun HyprDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        thickness = 0.5.dp,
-        color = HyprSurface2
-    )
 }
 
 @Composable
@@ -427,46 +309,44 @@ private fun HyprStepperItem(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.titleSmall,
                 color = HyprText
             )
             Text(
                 description,
                 style = MaterialTheme.typography.bodySmall,
-                color = HyprSubtext0
+                color = HyprSubtext1
             )
         }
         Spacer(Modifier.width(12.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(HyprGlassDeep)
         ) {
-            TextButton(
-                onClick = { if (value > range.first) onValueChange(value - 1) },
-                enabled = value > range.first,
-                colors = ButtonDefaults.textButtonColors(contentColor = HyprBlue)
-            ) {
-                Text("-", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+            IconButton(onClick = { onValueChange(value - 1) }, enabled = value > range.first) {
+                Icon(
+                    Icons.Default.Remove,
+                    "Fewer",
+                    Modifier.size(18.dp),
+                    tint = if (value > range.first) HyprBlue else HyprOverlay
+                )
             }
             Text(
                 value.toString(),
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleSmall,
                 color = HyprText,
                 modifier = Modifier.widthIn(min = 24.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                textAlign = TextAlign.Center
             )
-            TextButton(
-                onClick = { if (value < range.last) onValueChange(value + 1) },
-                enabled = value < range.last,
-                colors = ButtonDefaults.textButtonColors(contentColor = HyprBlue)
-            ) {
-                Text("+", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+            IconButton(onClick = { onValueChange(value + 1) }, enabled = value < range.last) {
+                Icon(
+                    Icons.Default.Add,
+                    "More",
+                    Modifier.size(18.dp),
+                    tint = if (value < range.last) HyprBlue else HyprOverlay
+                )
             }
         }
     }
@@ -489,15 +369,13 @@ private fun HyprToggleItem(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.titleSmall,
                 color = HyprText
             )
             Text(
                 description,
                 style = MaterialTheme.typography.bodySmall,
-                color = HyprSubtext0
+                color = HyprSubtext1
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -505,10 +383,11 @@ private fun HyprToggleItem(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor  = HyprCrust,
+                checkedThumbColor  = HyprText,
                 checkedTrackColor  = HyprBlue,
-                uncheckedThumbColor = HyprSubtext0,
-                uncheckedTrackColor = HyprSurface2
+                uncheckedThumbColor = HyprSubtext1,
+                uncheckedTrackColor = HyprGlassRaised,
+                uncheckedBorderColor = HyprGlassBorder
             )
         )
     }

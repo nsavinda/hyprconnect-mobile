@@ -2,34 +2,29 @@ package dev.hyprconnect.app.ui.remoteinput
 
 import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import dev.hyprconnect.app.ui.components.*
 import dev.hyprconnect.app.ui.theme.*
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun RemoteInputScreen(
     viewModel: RemoteInputViewModel = hiltViewModel(),
@@ -49,57 +44,34 @@ fun RemoteInputScreen(
     var accumulatedScrollY by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(showKeyboard) {
-        if (showKeyboard) {
-            focusRequester.requestFocus()
-            keyboardController?.show()
-        } else {
-            keyboardController?.hide()
-        }
+        if (!showKeyboard) keyboardController?.hide()
     }
 
-    Scaffold(
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        "Remote Input",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = HyprText
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = HyprSubtext1)
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { viewModel.toggleKeyboard() }) {
-                        Icon(
-                            Icons.Default.Keyboard,
-                            null,
-                            tint = if (showKeyboard) HyprBlue else HyprSubtext1
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = HyprGlassDeep)
-            )
+    GlassScaffold(
+        title = "Remote input",
+        onNavigateBack = onNavigateBack,
+        actions = {
+            IconButton(onClick = { viewModel.toggleKeyboard() }) {
+                Icon(
+                    Icons.Default.Keyboard,
+                    if (showKeyboard) "Hide keyboard" else "Show keyboard",
+                    tint = if (showKeyboard) HyprBlue else HyprText
+                )
+            }
         }
     ) { padding ->
         Column(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
-                .padding(12.dp)
+                .padding(16.dp)
         ) {
             // Touchpad surface with dot grid
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(HyprGlassDeep)
+                    .glass(RoundedCornerShape(24.dp))
                     .pointerInteropFilter { event ->
                         when (event.actionMasked) {
                             MotionEvent.ACTION_DOWN -> {
@@ -156,7 +128,7 @@ fun RemoteInputScreen(
                     for (row in 0..rows) {
                         for (col in 0..cols) {
                             drawCircle(
-                                color  = HyprSurface1,
+                                color  = HyprGlassRaised,
                                 radius = dotR,
                                 center = Offset(col * spacing, row * spacing)
                             )
@@ -173,21 +145,19 @@ fun RemoteInputScreen(
                         Icons.Default.TouchApp,
                         null,
                         Modifier.size(32.dp),
-                        tint = HyprOverlay0.copy(alpha = 0.4f)
+                        tint = HyprSubtext1.copy(alpha = 0.8f)
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "Touchpad",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        color = HyprOverlay0.copy(alpha = 0.4f)
+                        style = MaterialTheme.typography.bodySmall,
+                        color = HyprSubtext1.copy(alpha = 0.8f)
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Tap · 2-Finger Tap · 2-Finger Drag",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        color = HyprOverlay0.copy(alpha = 0.25f)
+                        "Tap to click, two fingers to scroll or right-click",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = HyprSubtext1.copy(alpha = 0.8f)
                     )
                 }
             }
@@ -197,27 +167,24 @@ fun RemoteInputScreen(
             // Mouse button row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                MouseButton(
+                GlassButton(
                     label = "Left",
                     modifier = Modifier.weight(1f),
-                    containerColor = HyprBlueContainer,
-                    contentColor = HyprBlue,
+                    accent = HyprSubtext1,
                     onClick = { viewModel.sendClick("left") }
                 )
-                MouseButton(
-                    label = "Mid",
-                    modifier = Modifier.weight(0.6f),
-                    containerColor = HyprGlass,
-                    contentColor = HyprSubtext1,
+                GlassButton(
+                    label = "Middle",
+                    modifier = Modifier.weight(1f),
+                    accent = HyprSubtext1,
                     onClick = { viewModel.sendClick("middle") }
                 )
-                MouseButton(
+                GlassButton(
                     label = "Right",
                     modifier = Modifier.weight(1f),
-                    containerColor = HyprMauveContainer,
-                    contentColor = HyprMauve,
+                    accent = HyprSubtext1,
                     onClick = { viewModel.sendClick("right") }
                 )
             }
@@ -239,56 +206,31 @@ fun RemoteInputScreen(
                     modifier = Modifier
                         .focusRequester(focusRequester)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(HyprGlass)
+                        .glass(GlassShapeSmall)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                         color = HyprText,
-                        fontFamily = FontFamily.Monospace
                     ),
                     cursorBrush = SolidColor(HyprBlue),
                     decorationBox = { innerTextField ->
                         if (textFieldValue.text.isEmpty()) {
                             Text(
-                                "Type Here...",
+                                "Type here…",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = HyprOverlay0,
-                                fontFamily = FontFamily.Monospace
+                                color = HyprSubtext1
                             )
                         }
                         innerTextField()
                     }
                 )
+                // Here, not above: focus can only be requested once the field exists.
+                LaunchedEffect(Unit) {
+                    focusRequester.requestFocus()
+                    keyboardController?.show()
+                }
             }
 
             Spacer(Modifier.height(4.dp))
         }
-    }
-}
-
-@Composable
-private fun MouseButton(
-    label: String,
-    modifier: Modifier,
-    containerColor: androidx.compose.ui.graphics.Color,
-    contentColor: androidx.compose.ui.graphics.Color,
-    onClick: () -> Unit
-) {
-    Button(
-        onClick = onClick,
-        modifier = modifier.height(44.dp),
-        shape = RoundedCornerShape(10.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = containerColor,
-            contentColor   = contentColor
-        ),
-        contentPadding = PaddingValues(horizontal = 8.dp)
-    ) {
-        Text(
-            label,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
-        )
     }
 }

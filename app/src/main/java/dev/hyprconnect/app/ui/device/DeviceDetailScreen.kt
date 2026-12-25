@@ -2,39 +2,37 @@ package dev.hyprconnect.app.ui.device
 
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import dev.hyprconnect.app.domain.model.DeviceStatus
 import dev.hyprconnect.app.domain.model.Workspace
+import dev.hyprconnect.app.ui.components.*
 import dev.hyprconnect.app.ui.theme.*
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeviceDetailScreen(
     deviceId: String,
@@ -57,36 +55,22 @@ fun DeviceDetailScreen(
     val isGone by viewModel.isGone.collectAsState()
     var confirmUnpair by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    // Labels need the full width on small screens and with large text.
+    val actionColumns = with(LocalConfiguration.current) { if (screenWidthDp / fontScale < 320) 1 else 2 }
 
     LaunchedEffect(deviceId) { viewModel.loadDevice(deviceId) }
     LaunchedEffect(isGone) { if (isGone) onNavigateBack() }
 
     if (confirmUnpair) {
-        AlertDialog(
-            onDismissRequest = { confirmUnpair = false },
-            containerColor = HyprMantle,
-            title = { Text("Unpair ${device?.name.orEmpty()}?", color = HyprText) },
-            text = {
-                Text(
-                    "Both devices forget each other. To use them together again you have to compare a new code.",
-                    color = HyprSubtext1
-                )
+        GlassConfirmDialog(
+            title = "Unpair ${device?.name.orEmpty()}?",
+            text = "Both devices forget each other. To use them together again you have to compare a new code.",
+            confirmLabel = "Unpair",
+            onConfirm = {
+                confirmUnpair = false
+                viewModel.unpair()
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmUnpair = false
-                        viewModel.unpair()
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = HyprPink)
-                ) { Text("Unpair") }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { confirmUnpair = false },
-                    colors = ButtonDefaults.textButtonColors(contentColor = HyprSubtext1)
-                ) { Text("Cancel") }
-            }
+            onDismiss = { confirmUnpair = false }
         )
     }
 
@@ -97,140 +81,54 @@ fun DeviceDetailScreen(
         }
     }
 
-    Scaffold(
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = device?.name ?: "Device",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            color = HyprText
-                        )
-                        Text(
-                            text = "Device Details",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = HyprSubtext0
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = HyprSubtext1)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = HyprGlassDeep)
-            )
-        }
+    GlassScaffold(
+        title = device?.name ?: "Device",
+        onNavigateBack = onNavigateBack,
+        behindDialog = confirmUnpair
     ) { padding ->
         device?.let { dev ->
             val isConnected = dev.status is DeviceStatus.Connected
 
             LazyColumn(
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(vertical = 16.dp)
+                contentPadding = padding.listPadding()
             ) {
                 // Status card
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = HyprGlass),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        border = androidx.compose.foundation.BorderStroke(0.5.dp, HyprGlassBorder),
-                        shape  = RoundedCornerShape(14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isConnected) HyprTeal else HyprOverlay0)
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    text = when (dev.status) {
-                                        is DeviceStatus.Connected    -> "Connected"
-                                        is DeviceStatus.Connecting   -> "Connecting..."
-                                        is DeviceStatus.Pairing      -> "Pairing..."
-                                        is DeviceStatus.Disconnected -> "Disconnected"
-                                        is DeviceStatus.Error        -> "Error"
-                                    },
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 13.sp,
-                                    color = if (isConnected) HyprTeal else HyprSubtext0
-                                )
-                            }
-                            if (dev.batteryLevel != null) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Default.BatteryFull,
-                                        null,
-                                        Modifier.size(16.dp),
-                                        tint = when {
-                                            dev.batteryLevel > 60 -> HyprGreen
-                                            dev.batteryLevel > 25 -> HyprYellow
-                                            else                  -> HyprPink
-                                        }
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        "${dev.batteryLevel}%",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 13.sp,
-                                        color = HyprSubtext1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                item { DeviceCard(dev, title = dev.host) }
 
                 // Available Actions grid
                 val plugins = dev.availablePlugins
                 if (plugins.isNotEmpty()) {
                     item {
-                        SectionLabel("// Actions")
+                        SectionLabel("Actions")
                     }
 
                     val actions = buildList {
-                        if ("file_transfer" in plugins) add(Triple(Icons.Default.Share, "Send File") { onNavigateToFileTransfer() })
-                        if ("media" in plugins) add(Triple(Icons.Default.MusicNote, "Media") { onNavigateToMediaControl() })
-                        if ("input" in plugins) add(Triple(Icons.Default.TouchApp, "Remote Input") { onNavigateToRemoteInput() })
-                        if ("clipboard" in plugins) add(Triple(Icons.Default.ContentPaste, "Clipboard") { onNavigateToClipboard() })
-                        if ("notification" in plugins) add(Triple(Icons.Default.Notifications, "Notifications") {
+                        if ("file_transfer" in plugins) add(Action(Icons.Default.Share, "Send files", onNavigateToFileTransfer))
+                        if ("media" in plugins) add(Action(Icons.Default.MusicNote, "Media", onNavigateToMediaControl))
+                        if ("input" in plugins) add(Action(Icons.Default.TouchApp, "Remote input", onNavigateToRemoteInput))
+                        if ("clipboard" in plugins) add(Action(Icons.Default.ContentPaste, "Clipboard", onNavigateToClipboard))
+                        if ("notification" in plugins) add(Action(Icons.Default.Notifications, "Notifications") {
                             context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                         })
                     }
 
-                    actions.chunked(2).forEach { row ->
+                    actions.chunked(actionColumns).forEach { row ->
                         item {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                row.forEach { (icon, label, onClick) ->
+                                row.forEach { action ->
                                     ActionCard(
-                                        icon = icon,
-                                        label = label,
+                                        icon = action.icon,
+                                        label = action.label,
+                                        // An odd one out takes the full width.
                                         modifier = Modifier.weight(1f),
-                                        onClick = onClick
+                                        onClick = action.onClick
                                     )
                                 }
-                                if (row.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                     }
@@ -238,7 +136,7 @@ fun DeviceDetailScreen(
 
                 // System controls
                 if (isConnected) {
-                    item { SectionLabel("// System Controls") }
+                    item { SectionLabel("System") }
 
                     if (controlsError != null) {
                         item {
@@ -247,23 +145,23 @@ fun DeviceDetailScreen(
                     }
 
                     item {
-                        HyprSliderCard(
-                            title = "Volume",
-                            icon  = Icons.Default.VolumeUp,
-                            value = systemVolume,
-                            onValueChange  = { viewModel.setSystemVolume(it) },
-                            onValueChangeFinished = { viewModel.commitSystemVolume(systemVolume) }
-                        )
-                    }
-
-                    item {
-                        HyprSliderCard(
-                            title = "Brightness",
-                            icon  = Icons.Default.LightMode,
-                            value = systemBrightness,
-                            onValueChange  = { viewModel.setSystemBrightness(it) },
-                            onValueChangeFinished = { viewModel.commitSystemBrightness(systemBrightness) }
-                        )
+                        GlassCard(Modifier.fillMaxWidth()) {
+                            GlassSlider(
+                                title = "Volume",
+                                icon  = Icons.AutoMirrored.Filled.VolumeUp,
+                                value = systemVolume,
+                                onValueChange  = { viewModel.setSystemVolume(it) },
+                                onValueChangeFinished = { viewModel.commitSystemVolume(systemVolume) }
+                            )
+                            GlassDivider()
+                            GlassSlider(
+                                title = "Brightness",
+                                icon  = Icons.Default.LightMode,
+                                value = systemBrightness,
+                                onValueChange  = { viewModel.setSystemBrightness(it) },
+                                onValueChangeFinished = { viewModel.commitSystemBrightness(systemBrightness) }
+                            )
+                        }
                     }
 
                     // Workspaces
@@ -273,12 +171,20 @@ fun DeviceDetailScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            SectionLabel("// Workspaces")
+                            Column(Modifier.weight(1f)) {
+                                SectionLabel("Workspaces")
+                                Text(
+                                    "Tap to switch, hold and drag to reorder",
+                                    modifier = Modifier.padding(start = 4.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = HyprSubtext1
+                                )
+                            }
                             TextButton(
                                 onClick = { viewModel.loadWorkspaces() },
                                 colors = ButtonDefaults.textButtonColors(contentColor = HyprBlue)
                             ) {
-                                Text("Refresh", fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                                Text("Refresh", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -320,33 +226,21 @@ fun DeviceDetailScreen(
                             modifier = Modifier.padding(bottom = 8.dp)
                         )
                     }
-                    Button(
-                        onClick = {
-                            if (isConnected) viewModel.disconnect() else viewModel.connect()
-                        },
-                        enabled = dev.status !is DeviceStatus.Connecting,
+                    GlassButton(
+                        label = if (isConnected) "Disconnect" else "Connect",
+                        onClick = { if (isConnected) viewModel.disconnect() else viewModel.connect() },
                         modifier = Modifier.fillMaxWidth(),
-                        shape    = RoundedCornerShape(12.dp),
-                        colors   = if (isConnected) {
-                            ButtonDefaults.buttonColors(containerColor = HyprPinkContainer, contentColor = HyprPink)
-                        } else {
-                            ButtonDefaults.buttonColors(containerColor = HyprBlueContainer, contentColor = HyprBlue)
-                        }
-                    ) {
-                        Text(
-                            if (isConnected) "Disconnect" else "Connect",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(vertical = 4.dp)
-                        )
-                    }
-                    TextButton(
+                        accent = if (isConnected) HyprSubtext1 else HyprBlue,
+                        solid = !isConnected,
+                        enabled = dev.status !is DeviceStatus.Connecting
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    GlassButton(
+                        label = "Unpair",
                         onClick = { confirmUnpair = true },
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.textButtonColors(contentColor = HyprPink)
-                    ) {
-                        Text("Unpair", fontFamily = FontFamily.Monospace)
-                    }
+                        accent = HyprPink
+                    )
                 }
             }
         } ?: Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -355,71 +249,7 @@ fun DeviceDetailScreen(
     }
 }
 
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        color = HyprBlue,
-        letterSpacing = 0.8.sp
-    )
-}
-
-@Composable
-private fun HyprSliderCard(
-    title: String,
-    icon: ImageVector,
-    value: Float,
-    onValueChange: (Float) -> Unit,
-    onValueChangeFinished: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors   = CardDefaults.cardColors(containerColor = HyprGlass),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = androidx.compose.foundation.BorderStroke(0.5.dp, HyprGlassBorder),
-        shape    = RoundedCornerShape(14.dp)
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(icon, null, Modifier.size(18.dp), tint = HyprBlue)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        title,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        color = HyprSubtext1
-                    )
-                }
-                Text(
-                    "${(value * 100).toInt()}%",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                    color = HyprBlue
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Slider(
-                value = value,
-                onValueChange = onValueChange,
-                valueRange = 0f..1f,
-                onValueChangeFinished = onValueChangeFinished,
-                colors = SliderDefaults.colors(
-                    thumbColor       = HyprBlue,
-                    activeTrackColor = HyprBlue,
-                    inactiveTrackColor = HyprSurface2
-                )
-            )
-        }
-    }
-}
+private class Action(val icon: ImageVector, val label: String, val onClick: () -> Unit)
 
 /**
  * Workspaces split into one column per desktop (Hyprland monitor). Each
@@ -441,16 +271,9 @@ private fun WorkspacesByDesktop(
     }
 
     Column(Modifier.fillMaxWidth()) {
-        Text(
-            "long-press to reorder within a desktop · tap to switch",
-            fontFamily = FontFamily.Monospace,
-            fontSize = 10.sp,
-            color = HyprOverlay0,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             groups.forEach { (monitor, wss) ->
                 DesktopColumn(
@@ -479,7 +302,8 @@ private fun DesktopColumn(
     modifier: Modifier = Modifier,
 ) {
     val spacing = 8.dp
-    val cellHeight = 74.dp
+    // Two lines of text and the padding, at any font size.
+    val cellHeight = with(LocalDensity.current) { 38.sp.toDp() } + 22.dp
 
     val order = remember { mutableStateListOf<Workspace>() }
     // Stable holders so the one-shot pointerInput closures read current values.
@@ -502,13 +326,11 @@ private fun DesktopColumn(
     Column(modifier) {
         Text(
             text = monitor,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
-            color = HyprBlue,
+            style = MaterialTheme.typography.labelMedium,
+            color = HyprSubtext1,
             maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.padding(bottom = 6.dp)
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
         )
 
         val n = order.size
@@ -562,7 +384,7 @@ private fun DesktopColumn(
                         .zIndex(1f)
                         .offset { IntOffset(0, (pointerY.value - grabY.value).roundToInt()) }
                         .scale(1.03f)
-                        .shadow(8.dp, RoundedCornerShape(10.dp))
+                        .shadow(8.dp, GlassShapeSmall)
                 } else {
                     Modifier.offset(y = baseY)
                 }
@@ -589,113 +411,64 @@ private fun WorkspaceGridCell(
     isActive: Boolean,
     lifted: Boolean,
 ) {
-    Card(
+    GlassCard(
         modifier = Modifier.fillMaxSize(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isActive) HyprBlueContainer else HyprGlass
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = androidx.compose.foundation.BorderStroke(
-            if (isActive || lifted) 1.dp else 0.5.dp,
-            if (isActive || lifted) HyprBlue else HyprGlassBorder
-        ),
-        shape = RoundedCornerShape(12.dp)
+        shape = GlassShapeSmall,
+        tint = if (isActive || lifted) HyprBlue else Color.White
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(10.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isActive) HyprBlue.copy(alpha = 0.2f) else HyprGlassDeep),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "$id",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = if (isActive) HyprBlue else HyprSubtext0
-                    )
-                }
-                if (isActive) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(HyprBlue)
-                    )
-                }
-            }
-
+            Text(
+                "$id",
+                modifier = Modifier.widthIn(min = 20.dp),
+                style = MaterialTheme.typography.titleMedium,
+                color = if (isActive) HyprBlue else HyprText
+            )
+            Spacer(Modifier.width(8.dp))
             Column {
+                // Unnamed workspaces are named after their number.
+                if (name != id.toString()) {
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = HyprText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Text(
-                    text = name,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (isActive) HyprText else HyprSubtext1,
-                    maxLines = 1
-                )
-                Text(
-                    text = "$windows win${if (windows != 1) "s" else ""}",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    color = HyprOverlay0
+                    text = when (windows) {
+                        0 -> "Empty"
+                        1 -> "1 window"
+                        else -> "$windows windows"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = HyprSubtext1,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ActionCard(
+private fun ActionCard(
     icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Card(
-        onClick = onClick,
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = HyprGlass),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = androidx.compose.foundation.BorderStroke(0.5.dp, HyprGlassBorder),
-        shape  = RoundedCornerShape(14.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
+    GlassCard(modifier = modifier, onClick = onClick) {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(HyprBlueContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, null, Modifier.size(22.dp), tint = HyprBlue)
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                label,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-                color = HyprSubtext1,
-                fontWeight = FontWeight.Medium
-            )
+            GlassIcon(icon, size = 38.dp)
+            Spacer(Modifier.width(10.dp))
+            Text(label, style = MaterialTheme.typography.titleSmall, color = HyprText)
         }
     }
 }

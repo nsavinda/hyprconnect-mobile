@@ -1,17 +1,12 @@
 package dev.hyprconnect.app.ui.filetransfer
 
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilePresent
 import androidx.compose.material.icons.filled.Folder
@@ -20,18 +15,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import dev.hyprconnect.app.ui.components.*
 import dev.hyprconnect.app.ui.theme.*
 import dev.hyprconnect.app.util.toHumanReadableSize
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FileTransferScreen(
     viewModel: FileTransferViewModel = hiltViewModel(),
@@ -79,106 +71,45 @@ fun FileTransferScreen(
         }
     }
 
-    Scaffold(
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            "File Transfers",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = HyprText
-                        )
-                        if (transfers.isNotEmpty()) {
-                            val finished = activeCount == 0
-                            val label = if (finished)
-                                "${transfers.size} Done · Took ${formatElapsed(overallElapsedMs)}"
-                            else
-                                "$activeCount Active · Elapsed ${formatElapsed(overallElapsedMs)}"
-                            Text(
-                                label,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                color = HyprSubtext0
-                            )
-                        }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = HyprSubtext1)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = HyprGlassDeep)
-            )
-        }
+    GlassScaffold(
+        title = "File transfer",
+        subtitle = when {
+            transfers.isEmpty() -> null
+            activeCount == 0 -> "${transfers.size} done · took ${formatElapsed(overallElapsedMs)}"
+            else -> "$activeCount active · ${formatElapsed(overallElapsedMs)}"
+        },
+        onNavigateBack = onNavigateBack
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = padding.listPadding()
         ) {
-            PickerBar(
-                onPickFiles = { pickFilesLauncher.launch(arrayOf("*/*")) },
-                onPickFolder = { pickFolderLauncher.launch(null) }
-            )
-
+            item {
+                PickerBar(
+                    onPickFiles = { pickFilesLauncher.launch(arrayOf("*/*")) },
+                    onPickFolder = { pickFolderLauncher.launch(null) }
+                )
+            }
             if (transfers.isEmpty()) {
-                Box(
-                    Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(HyprGlass),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.FilePresent,
-                                null,
-                                Modifier.size(36.dp),
-                                tint = HyprOverlay0
-                            )
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            "No Active Transfers",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 14.sp,
-                            color = HyprSubtext0
-                        )
-                        Text(
-                            "Pick a File or Folder Above",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            color = HyprOverlay0
-                        )
-                    }
+                item {
+                    GlassEmptyState(
+                        icon = Icons.Default.FilePresent,
+                        title = "No transfers yet",
+                        hint = "Files you send to your desktop show up here.",
+                        modifier = Modifier.fillParentMaxWidth().fillParentMaxHeight(0.6f)
+                    )
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(vertical = 16.dp)
-                ) {
-                    items(batches, key = { it.id }) { batch ->
-                        BatchCard(
-                            batch = batch,
-                            nowMs = nowMs,
-                            onCancel = { viewModel.cancelBatch(batch.id) }
-                        )
-                    }
-                    items(transfers, key = { it.id }) { transfer ->
-                        TransferCard(transfer = transfer, nowMs = nowMs)
-                    }
-                }
+            }
+            items(batches, key = { it.id }) { batch ->
+                BatchCard(
+                    batch = batch,
+                    nowMs = nowMs,
+                    onCancel = { viewModel.cancelBatch(batch.id) }
+                )
+            }
+            items(transfers, key = { it.id }) { transfer ->
+                TransferCard(transfer = transfer, nowMs = nowMs)
             }
         }
     }
@@ -210,13 +141,7 @@ private fun BatchCard(batch: FolderBatch, nowMs: Long, onCancel: () -> Unit) {
         else -> HyprPink
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = HyprGlassRaised),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = androidx.compose.foundation.BorderStroke(0.5.dp, HyprGlassBorder),
-        shape = RoundedCornerShape(14.dp)
-    ) {
+    GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -227,37 +152,21 @@ private fun BatchCard(batch: FolderBatch, nowMs: Long, onCancel: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(HyprBlueContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.Folder,
-                            null,
-                            Modifier.size(18.dp),
-                            tint = accent
-                        )
-                    }
+                    GlassIcon(Icons.Default.Folder, accent, size = 40.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = batch.rootName,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleSmall,
                             color = HyprText,
                             maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${batch.completedFiles}/${batch.totalFiles} Files · " +
+                            text = "${batch.completedFiles}/${batch.totalFiles} files · " +
                                 "${batch.transferredBytes.toHumanReadableSize()} / ${batch.totalSize.toHumanReadableSize()}",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            color = HyprSubtext0
+                            style = MaterialTheme.typography.bodySmall,
+                            color = HyprSubtext1
                         )
                     }
                 }
@@ -265,9 +174,7 @@ private fun BatchCard(batch: FolderBatch, nowMs: Long, onCancel: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "${(progress * 100).toInt()}%",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.titleSmall,
                         color = accent
                     )
                     if (batch.active) {
@@ -278,7 +185,7 @@ private fun BatchCard(batch: FolderBatch, nowMs: Long, onCancel: () -> Unit) {
                         ) {
                             Icon(
                                 Icons.Default.Close,
-                                null,
+                                "Cancel",
                                 tint = HyprSubtext1
                             )
                         }
@@ -288,21 +195,7 @@ private fun BatchCard(batch: FolderBatch, nowMs: Long, onCancel: () -> Unit) {
 
             Spacer(Modifier.height(10.dp))
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(HyprSurface2)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(accent)
-                )
-            }
+            GlassProgressBar(progress, accent)
 
             if (batch.startMs != null) {
                 Spacer(Modifier.height(6.dp))
@@ -313,18 +206,16 @@ private fun BatchCard(batch: FolderBatch, nowMs: Long, onCancel: () -> Unit) {
                     if (batch.activeSpeed > 0) {
                         Text(
                             text = "${batch.activeSpeed.toHumanReadableSize()}/s",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = HyprBlue
                         )
                     } else {
                         Spacer(Modifier.width(1.dp))
                     }
                     Text(
-                        text = "Elapsed ${formatElapsed(elapsedFrom(batch.startMs, batch.endMs, nowMs))}",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        color = HyprOverlay0
+                        text = "${formatElapsed(elapsedFrom(batch.startMs, batch.endMs, nowMs))}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = HyprSubtext1
                     )
                 }
             }
@@ -335,20 +226,18 @@ private fun BatchCard(batch: FolderBatch, nowMs: Long, onCancel: () -> Unit) {
 @Composable
 private fun PickerBar(onPickFiles: () -> Unit, onPickFolder: () -> Unit) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         PickerButton(
             icon = Icons.Default.InsertDriveFile,
-            label = "Pick Files",
+            label = "Send files",
             modifier = Modifier.weight(1f),
             onClick = onPickFiles
         )
         PickerButton(
             icon = Icons.Default.Folder,
-            label = "Pick Folder",
+            label = "Send folder",
             modifier = Modifier.weight(1f),
             onClick = onPickFolder
         )
@@ -362,14 +251,9 @@ private fun PickerButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = modifier.border(BorderStroke(0.5.dp, HyprGlassBorder), RoundedCornerShape(12.dp)),
-        color = HyprGlass,
-        shape = RoundedCornerShape(12.dp),
-        onClick = onClick
-    ) {
+    GlassCard(modifier, onClick = onClick) {
         Row(
-            modifier = Modifier.padding(vertical = 12.dp, horizontal = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -377,30 +261,28 @@ private fun PickerButton(
             Spacer(Modifier.width(8.dp))
             Text(
                 label,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.titleSmall,
                 color = HyprText
             )
         }
     }
 }
 
+// The view model reports failures only through the status text.
+private val FailureWords = listOf("error", "failed", "cannot", "timed out", "not connected", "rejected", "invalid", "missing")
+
+private fun isFailure(status: String): Boolean =
+    !status.endsWith("Using TCP") && FailureWords.any { status.contains(it, ignoreCase = true) }
+
 @Composable
 private fun TransferCard(transfer: FileTransfer, nowMs: Long) {
     val progressColor = when {
         transfer.progress >= 1f -> HyprGreen
-        transfer.status.contains("error", ignoreCase = true) -> HyprPink
+        isFailure(transfer.status) -> HyprPink
         else -> HyprBlue
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = HyprGlass),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(0.5.dp, HyprGlassBorder),
-        shape  = RoundedCornerShape(14.dp)
-    ) {
+    GlassCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -411,42 +293,20 @@ private fun TransferCard(transfer: FileTransfer, nowMs: Long) {
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                when {
-                                    transfer.progress >= 1f -> HyprTealContainer
-                                    transfer.status.contains("error", ignoreCase = true) -> HyprPinkContainer
-                                    else -> HyprBlueContainer
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.FilePresent,
-                            null,
-                            Modifier.size(18.dp),
-                            tint = progressColor
-                        )
-                    }
+                    GlassIcon(Icons.Default.FilePresent, progressColor, size = 40.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = transfer.name,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.titleSmall,
                             color = HyprText,
                             maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = transfer.size.toHumanReadableSize(),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            color = HyprSubtext0
+                            style = MaterialTheme.typography.bodySmall,
+                            color = HyprSubtext1
                         )
                     }
                 }
@@ -454,9 +314,7 @@ private fun TransferCard(transfer: FileTransfer, nowMs: Long) {
                 // Percentage
                 Text(
                     "${(transfer.progress * 100).toInt()}%",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.titleSmall,
                     color = progressColor
                 )
             }
@@ -464,21 +322,7 @@ private fun TransferCard(transfer: FileTransfer, nowMs: Long) {
             Spacer(Modifier.height(10.dp))
 
             // Progress bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(HyprSurface2)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(transfer.progress.coerceIn(0f, 1f))
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(progressColor)
-                )
-            }
+            GlassProgressBar(transfer.progress.coerceIn(0f, 1f), progressColor)
 
             Spacer(Modifier.height(6.dp))
 
@@ -488,26 +332,23 @@ private fun TransferCard(transfer: FileTransfer, nowMs: Long) {
             ) {
                 Text(
                     text = transfer.status,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    color = HyprSubtext0
+                    style = MaterialTheme.typography.bodySmall,
+                    color = HyprSubtext1
                 )
                 val showElapsed = transfer.batchId == null && transfer.startMs != null
                 when {
                     transfer.speed > 0L -> {
                         Text(
                             text = "${transfer.speed.toHumanReadableSize()}/s",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = HyprBlue
                         )
                     }
                     showElapsed -> {
                         Text(
-                            text = "Elapsed ${formatElapsed(elapsedFrom(transfer.startMs, transfer.endMs, nowMs))}",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            color = HyprOverlay0
+                            text = "${formatElapsed(elapsedFrom(transfer.startMs, transfer.endMs, nowMs))}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = HyprSubtext1
                         )
                     }
                 }

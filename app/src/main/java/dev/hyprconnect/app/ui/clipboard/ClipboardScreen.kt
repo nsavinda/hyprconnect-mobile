@@ -1,13 +1,11 @@
 package dev.hyprconnect.app.ui.clipboard
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
@@ -16,21 +14,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import dev.hyprconnect.app.domain.model.ClipboardEntry
+import dev.hyprconnect.app.ui.components.*
 import dev.hyprconnect.app.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClipboardScreen(
     onNavigateBack: () -> Unit,
@@ -38,77 +31,23 @@ fun ClipboardScreen(
 ) {
     val history by viewModel.history.collectAsState()
 
-    Scaffold(
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "Clipboard",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            color = HyprText
-                        )
-                        Text(
-                            text = "Sync History",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = HyprSubtext0
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = HyprSubtext1)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = HyprGlassDeep)
-            )
-        }
+    GlassScaffold(
+        title = "Clipboard",
+        onNavigateBack = onNavigateBack
     ) { padding ->
         if (history.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "// No Clipboard History Yet",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        color = HyprOverlay0
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Copy Something on Mobile or PC",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        color = HyprOverlay0
-                    )
-                }
-            }
+            GlassEmptyState(
+                icon = Icons.Default.ContentPaste,
+                title = "Nothing copied yet",
+                hint = "Text you copy on your phone or PC shows up here.",
+                modifier = Modifier.fillMaxSize().padding(padding)
+            )
         } else {
             LazyColumn(
-                modifier = Modifier
-                    .padding(padding)
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 16.dp)
+                contentPadding = padding.listPadding()
             ) {
-                item {
-                    Text(
-                        "// Clipboard History",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 11.sp,
-                        color = HyprBlue,
-                        letterSpacing = 0.8.sp
-                    )
-                }
                 items(history, key = { "${it.timestamp}_${it.source}" }) { entry ->
                     ClipboardEntryCard(
                         entry = entry,
@@ -120,45 +59,23 @@ fun ClipboardScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ClipboardEntryCard(
     entry: ClipboardEntry,
     onResend: () -> Unit
 ) {
     val isLocal = entry.source == ClipboardEntry.Source.LOCAL
-    val accentColor = if (isLocal) HyprBlue else HyprTeal
-    val containerColor = if (isLocal) HyprBlueContainer else HyprTealContainer
+    val accentColor = if (isLocal) HyprSubtext1 else HyprBlue
 
-    Card(
-        onClick = onResend,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = HyprGlass),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = androidx.compose.foundation.BorderStroke(0.5.dp, HyprGlassBorder),
-        shape = RoundedCornerShape(12.dp)
-    ) {
+    GlassCard(Modifier.fillMaxWidth(), onClick = onResend) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(start = 14.dp, top = 14.dp, bottom = 14.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Source icon
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(containerColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (isLocal) Icons.Default.PhoneAndroid else Icons.Default.Computer,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = accentColor
-                )
-            }
+            GlassIcon(if (isLocal) Icons.Default.PhoneAndroid else Icons.Default.Computer, accentColor, size = 40.dp)
 
             Spacer(Modifier.width(12.dp))
 
@@ -166,31 +83,27 @@ private fun ClipboardEntryCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = entry.content,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = HyprText,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    lineHeight = 18.sp
                 )
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = if (isLocal) "Mobile" else "PC",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        color = accentColor
+                        text = if (isLocal) "Phone" else "PC",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = HyprSubtext1
                     )
                     Text(
                         "  ·  ",
-                        fontSize = 10.sp,
-                        color = HyprOverlay0
+                        style = MaterialTheme.typography.bodySmall,
+                        color = HyprSubtext1
                     )
                     Text(
                         text = formatRelativeTime(entry.timestamp),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        color = HyprOverlay0
+                        style = MaterialTheme.typography.bodySmall,
+                        color = HyprSubtext1
                     )
                 }
             }
@@ -199,9 +112,9 @@ private fun ClipboardEntryCard(
             IconButton(onClick = onResend) {
                 Icon(
                     Icons.Default.Refresh,
-                    contentDescription = "re-send",
+                    contentDescription = "Send again",
                     modifier = Modifier.size(18.dp),
-                    tint = HyprSubtext0
+                    tint = HyprSubtext1
                 )
             }
         }
@@ -212,10 +125,10 @@ private fun formatRelativeTime(timestamp: Long): String {
     val diff = System.currentTimeMillis() - timestamp
     val seconds = diff / 1000
     return when {
-        seconds < 5    -> "Just Now"
-        seconds < 60   -> "${seconds}s Ago"
-        seconds < 3600 -> "${seconds / 60}m Ago"
-        seconds < 86400 -> "${seconds / 3600}h Ago"
+        seconds < 5    -> "Just now"
+        seconds < 60   -> "${seconds}s ago"
+        seconds < 3600 -> "${seconds / 60}m ago"
+        seconds < 86400 -> "${seconds / 3600}h ago"
         else -> SimpleDateFormat("MMM d", Locale.getDefault()).format(Date(timestamp))
     }
 }
